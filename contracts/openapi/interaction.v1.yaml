@@ -34,7 +34,258 @@ tags:
     description: Сохранённые кандидаты
   - name: agreements
     description: Договорённости о быте после обмена контактами
+  - name: notifications
+    description: Внутренние уведомления текущего пользователя
+  - name: chat
+    description: Переписка после взаимного согласия
 paths:
+  /v1/push/settings:
+    get:
+      tags: [notifications]
+      operationId: getPushSettings
+      summary: Получить публичный ключ браузерных пушей
+      x-implementation-status: implemented
+      responses:
+        '200':
+          description: Настройки подписки
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  web_public_key:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/push/subscriptions/{installation_id}:
+    parameters:
+      - name: installation_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags: [notifications]
+      operationId: putPushSubscription
+      summary: Включить пуши на этом устройстве или в этом браузере
+      x-implementation-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PushSubscriptionInput'
+      responses:
+        '204':
+          description: Подписка сохранена
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      tags: [notifications]
+      operationId: deletePushSubscription
+      summary: Отключить пуши для текущего пользователя на этом устройстве
+      x-implementation-status: implemented
+      responses:
+        '204':
+          description: Подписка отсутствует
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/chats:
+    get:
+      tags: [notifications]
+      operationId: listChats
+      summary: Список диалогов с последним сообщением и числом непрочитанных
+      x-implementation-status: implemented
+      parameters:
+        - name: cursor
+          in: query
+          schema:
+            type: string
+            maxLength: 128
+      responses:
+        '200':
+          description: Страница диалогов по времени последней активности
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatInbox'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/chats/{request_id}/read:
+    put:
+      tags: [notifications]
+      operationId: readChat
+      summary: Отметить сообщения диалога прочитанными до полученной отметки
+      x-implementation-status: implemented
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [through]
+              properties:
+                through:
+                  type: string
+                  format: uuid
+      responses:
+        '204':
+          description: Отметка сохранена
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/contact-requests/{request_id}/cancel:
+    post:
+      tags: [contact-requests]
+      operationId: cancelContactRequest
+      summary: Отозвать свой исходящий запрос до ответа
+      x-implementation-status: implemented
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Отозванный запрос
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContactRequest'
+        '404':
+          description: Запрос не найден у отправителя
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Получатель уже ответил
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/notifications:
+    get:
+      tags: [notifications]
+      operationId: listNotifications
+      summary: Последние уведомления и количество непрочитанных
+      x-implementation-status: implemented
+      parameters:
+        - $ref: '#/components/parameters/BeforeId'
+        - $ref: '#/components/parameters/ActivityLimit'
+      responses:
+        '200':
+          description: Уведомления от новых к старым
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/notifications/{notification_id}/read:
+    put:
+      tags: [notifications]
+      operationId: readNotification
+      summary: Отметить своё уведомление прочитанным
+      x-implementation-status: implemented
+      parameters:
+        - name: notification_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Уведомление отмечено или уже отсутствует
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/contact-requests/{request_id}/messages:
+    parameters:
+      - $ref: '#/components/parameters/RequestId'
+    get:
+      tags: [chat]
+      operationId: listChatMessages
+      summary: Страница переписки
+      description: |
+        Доступно участникам принятого запроса без блокировки.
+        По умолчанию и с before сообщения идут от новых к старым. При опросе
+        с after сообщения идут от старых к новым. Параметры взаимоисключающие.
+      x-implementation-status: implemented
+      parameters:
+        - $ref: '#/components/parameters/BeforeId'
+        - name: after
+          in: query
+          description: Получить сообщения, отправленные после указанного идентификатора
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/ActivityLimit'
+      responses:
+        '200':
+          description: Страница сообщений
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/RequestNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [chat]
+      operationId: sendChatMessage
+      summary: Отправить текстовое сообщение
+      description: Повтор запроса с тем же client_id и текстом возвращает сохранённое сообщение.
+      x-implementation-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatMessageInput'
+      responses:
+        '200':
+          description: Сохранённое сообщение
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatMessage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/RequestNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/admin/database:
     get:
       tags: [admin]
@@ -607,6 +858,22 @@ components:
       bearerFormat: JWT
       description: Access token OIDC-провайдера, audience = sozhiteli-api
   parameters:
+    BeforeId:
+      name: before
+      in: query
+      description: Получить записи перед указанным идентификатором
+      schema:
+        type: string
+        format: uuid
+    ActivityLimit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+        maximum: 50
+        default: 20
     UserId:
       name: user_id
       in: path
@@ -674,6 +941,140 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
   schemas:
+    PushSubscriptionInput:
+      type: object
+      additionalProperties: false
+      required: [provider, destination]
+      properties:
+        provider:
+          type: string
+          enum: [web, expo]
+        destination:
+          type: string
+          minLength: 1
+          maxLength: 2048
+          description: HTTPS endpoint Web Push или токен Expo.
+        p256dh:
+          type: string
+          maxLength: 100
+          description: Публичный ключ браузерной подписки.
+        auth:
+          type: string
+          maxLength: 40
+          description: Секрет Web Push из браузерной подписки.
+    ChatInbox:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChatSummary'
+        next_cursor:
+          type: string
+    ChatSummary:
+      type: object
+      required: [request_id, counterpart_id, activity_at, unread_count]
+      properties:
+        request_id:
+          type: string
+          format: uuid
+        counterpart_id:
+          type: string
+          format: uuid
+        activity_at:
+          type: string
+          format: date-time
+        unread_count:
+          type: integer
+          format: int64
+          minimum: 0
+        last_message:
+          $ref: '#/components/schemas/ChatMessage'
+    NotificationKind:
+      type: string
+      enum: [request_received, request_accepted, request_declined, agreement_updated, chat_message]
+      x-enum-varnames: [NotifyRequestReceived, NotifyRequestAccepted, NotifyRequestDeclined, NotifyAgreementUpdated, NotifyChatMessage]
+    Notification:
+      type: object
+      required: [id, request_id, counterpart_id, direction, kind, created_at, read]
+      properties:
+        id:
+          type: string
+          format: uuid
+        request_id:
+          type: string
+          format: uuid
+        counterpart_id:
+          type: string
+          format: uuid
+        direction:
+          $ref: '#/components/schemas/Direction'
+        kind:
+          $ref: '#/components/schemas/NotificationKind'
+        created_at:
+          type: string
+          format: date-time
+        read:
+          type: boolean
+    NotificationPage:
+      type: object
+      required: [items, unread_count]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Notification'
+        unread_count:
+          type: integer
+          format: int64
+          minimum: 0
+        next_cursor:
+          type: string
+          format: uuid
+    ChatMessageInput:
+      type: object
+      required: [text, client_id]
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        client_id:
+          type: string
+          format: uuid
+    ChatMessage:
+      type: object
+      required: [id, text, sent_by_me, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        text:
+          type: string
+        sent_by_me:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+    ChatPage:
+      type: object
+      required: [items, counterpart_id]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChatMessage'
+        counterpart_id:
+          type: string
+          format: uuid
+        next_cursor:
+          type: string
+          format: uuid
+        read_through:
+          type: string
+          format: uuid
+          description: Последнее уведомление о сообщении среди возвращённых сообщений. Используется для отметки прочтения.
     AdminDatabase:
       type: object
       required: [service, database, size_bytes, tables]
@@ -779,7 +1180,7 @@ components:
       enum: [incoming, outgoing]
     ContactRequestStatus:
       type: string
-      enum: [pending, accepted, declined]
+      enum: [pending, accepted, declined, cancelled]
     ContactRequestCreate:
       type: object
       required: [recipient_id]
@@ -787,6 +1188,10 @@ components:
         recipient_id:
           type: string
           format: uuid
+        introduction:
+          type: string
+          maxLength: 500
+          description: Необязательное приветствие для получателя запроса. Ссылки и контактные данные запрещены.
     ContactRequest:
       type: object
       required: [id, direction, counterpart_id, status, created_at]
@@ -811,6 +1216,10 @@ components:
           description: Присутствует, когда status не pending
         counterpart_contact:
           $ref: '#/components/schemas/Contact'
+        introduction:
+          type: string
+          maxLength: 500
+          description: Приветствие из запроса. Пустые приветствия и приветствия при блокировке не возвращаются.
     ContactRequestPage:
       type: object
       required: [items, next_cursor]

@@ -25,6 +25,24 @@
 		reverse_proxy keycloak:8080
 	}
 
+	handle /downloads/sozhiteli-android.apk {
+		root * /srv
+		@apk file
+		handle @apk {
+			header {
+				Content-Type application/vnd.android.package-archive
+				Content-Disposition "attachment; filename=sozhiteli-android.apk"
+				Cache-Control "no-cache"
+				X-Content-Type-Options nosniff
+			}
+			file_server
+		}
+		handle {
+			header Retry-After 300
+			respond "APK временно недоступен. Попробуйте скачать его позже." 503
+		}
+	}
+
 	handle {
 		reverse_proxy web:3000
 	}

@@ -10,8 +10,10 @@ import {
   formatDate,
   problemMessage,
 } from '@sozhiteli/api-client';
+import { useProfilePhotos } from '@sozhiteli/api-client/profile-photo';
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 
 import { AgreementEditor } from '@/components/agreement-editor';
 import { Avatar } from '@/components/avatar';
@@ -31,9 +33,18 @@ const statusChips: Record<ContactRequest['status'], { text: string; tone: string
   pending: { text: 'ждёт ответа', tone: 'chip-mid' },
   accepted: { text: 'контакты открыты', tone: 'chip-good' },
   declined: { text: 'отклонён', tone: 'chip-low' },
+  cancelled: { text: 'отозван', tone: '' },
 };
 
-function RequestsList({ direction }: { direction: Direction }) {
+function RequestsList({
+  direction,
+  counterpart,
+  agreement,
+}: {
+  direction: Direction;
+  counterpart?: string;
+  agreement?: string;
+}) {
   const api = useApi();
   const cities = useCities();
   const [items, setItems] = useState<ContactRequest[]>([]);
@@ -43,14 +54,14 @@ function RequestsList({ direction }: { direction: Direction }) {
   const [actionProblem, setActionProblem] = useState<Problem | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [openAgreement, setOpenAgreement] = useState<string | null>(null);
+  const [openAgreement, setOpenAgreement] = useState<string | null>(agreement ?? null);
   const blocks = useBlocks();
 
   const load = useCallback(
     async (cursor: string | null) => {
       setLoading(true);
       const { data, error } = await api.interaction.GET('/v1/contact-requests', {
-        params: { query: cursor ? { direction, cursor } : { direction } },
+        params: { query: { direction, cursor: cursor ?? undefined, counterpart_id: counterpart } },
       });
       if (!data) {
         setLoading(false);
@@ -69,7 +80,7 @@ function RequestsList({ direction }: { direction: Direction }) {
       setItems((prev) => (cursor ? [...prev, ...data.items] : data.items));
       setNext(data.next_cursor);
     },
-    [api, direction],
+    [api, counterpart, direction],
   );
 
   useEffect(() => {
@@ -78,13 +89,10 @@ function RequestsList({ direction }: { direction: Direction }) {
     void load(null);
   }, [load]);
 
-  async function answer(id: string, action: 'accept' | 'decline') {
+  async function answer(id: string, action: 'accept' | 'decline' | 'cancel') {
     setActionProblem(null);
     setBusy(id);
-    const path =
-      action === 'accept'
-        ? '/v1/contact-requests/{request_id}/accept'
-        : '/v1/contact-requests/{request_id}/decline';
+    const path = `/v1/contact-requests/{request_id}/${action}` as const;
     const { data, error } = await api.interaction.POST(path, { params: { path: { request_id: id } } });
     setBusy(null);
     if (data) {
@@ -97,10 +105,12 @@ function RequestsList({ direction }: { direction: Direction }) {
 
   // Запросы с заблокированными не показываются: блокировка их уже закрыла.
   const visible = items.filter((r) => !blocks.ids?.has(r.counterpart_id));
+  const photos = useProfilePhotos(api.profile, blocks.ids ? visible.map((r) => r.counterpart_id) : []);
 
   if (problem) return <ErrorMessage problem={problem} />;
   if (loading && items.length === 0) return <Loading />;
   if (visible.length === 0 && !next) {
+    if (counterpart) return <EmptyState title="Запрос недоступен" icon="✉️" />;
     return direction === 'incoming' ? (
       <EmptyState icon="📭" title="Входящих запросов пока нет">
         <p className="muted">Когда кто-то захочет обменяться с вами контактами, запрос появится здесь.</p>
@@ -130,7 +140,12 @@ function RequestsList({ direction }: { direction: Direction }) {
         const city = card ? cityName(cities.data, card.city_id) : undefined;
         return (
           <article key={r.id} className="panel request">
-            <Avatar id={r.counterpart_id} name={card?.display_name ?? '?'} size="m" />
+            <Avatar
+              id={r.counterpart_id}
+              name={card?.display_name ?? '?'}
+              size="m"
+              photo={photos[r.counterpart_id]}
+            />
             <div className="stack stack-tight">
               <div className="row">
                 {card ? (
@@ -156,8 +171,24 @@ function RequestsList({ direction }: { direction: Direction }) {
               <span className="small muted">
                 {direction === 'incoming' ? 'Получен' : 'Отправлен'} {formatDate(r.created_at)}
               </span>
+              {r.introduction && <p className="request-introduction">{r.introduction}</p>}
             </div>
             <div className="request-actions">
+              {r.status === 'pending' && direction === 'outgoing' && (
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={busy !== null}
+                  onClick={() => void answer(r.id, 'cancel')}
+                >
+                  Отозвать запрос
+                </button>
+              )}
+              {contact && (
+                <Link className="btn btn-accent" href={`/requests/${r.id}/chat`}>
+                  Открыть чат
+                </Link>
+              )}
               {contact && (
                 <a
                   className="contact-link"
@@ -198,7 +229,7 @@ function RequestsList({ direction }: { direction: Direction }) {
                 </>
               )}
             </div>
-            {openAgreement === r.id && (
+            {contact && openAgreement === r.id && (
               <div className="request-extra">
                 <AgreementEditor requestId={r.id} />
               </div>
@@ -274,13 +305,26 @@ function BlockedList() {
   );
 }
 
-function RequestsScreen() {
-  const [direction, setDirection] = useState<Direction>('incoming');
+function RequestsScreen({
+  initialDirection,
+  counterpart,
+  agreement,
+}: {
+  initialDirection: Direction;
+  counterpart?: string;
+  agreement?: string;
+}) {
+  const [direction, setDirection] = useState(initialDirection);
   const incoming = useIncomingCount();
   return (
     <>
       <div className="page-head">
         <h1>Запросы на контакт</h1>
+        {counterpart && (
+          <Link className="btn" href="/requests">
+            Все запросы
+          </Link>
+        )}
       </div>
       <div className="tabs" role="tablist">
         <button
@@ -300,9 +344,24 @@ function RequestsScreen() {
           Исходящие
         </button>
       </div>
-      <RequestsList key={direction} direction={direction} />
+      <RequestsList key={direction} direction={direction} counterpart={counterpart} agreement={agreement} />
       <BlockedList />
     </>
+  );
+}
+
+function RoutedRequests() {
+  const params = useSearchParams();
+  const direction = params.get('direction') === 'outgoing' ? 'outgoing' : 'incoming';
+  const counterpart = params.get('counterpart_id') ?? undefined;
+  const agreement = params.get('agreement') ?? undefined;
+  return (
+    <RequestsScreen
+      key={`${direction}:${counterpart}:${agreement}`}
+      initialDirection={direction}
+      counterpart={counterpart}
+      agreement={agreement}
+    />
   );
 }
 
@@ -310,7 +369,9 @@ export default function RequestsPage() {
   return (
     <main className="page page-narrow">
       <RequireAuth>
-        <RequestsScreen />
+        <Suspense fallback={<Loading />}>
+          <RoutedRequests />
+        </Suspense>
       </RequireAuth>
     </main>
   );

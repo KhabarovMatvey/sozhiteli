@@ -1,7 +1,8 @@
 import type { InteractionSchemas, MatchingSchemas, Problem } from '@sozhiteli/api-client';
-import { contactLabel, contactUrl, formatBudget, formatDate } from '@sozhiteli/api-client';
-import { router } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { contactLabel, contactUrl, formatDate, networkProblem } from '@sozhiteli/api-client';
+import { useProfilePhotos } from '@sozhiteli/api-client/profile-photo';
+import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
@@ -13,6 +14,7 @@ import {
   Loading,
   MatchChip,
   Note,
+  PageTitle,
   Panel,
   Screen,
   T,
@@ -31,12 +33,21 @@ const statusChips: Record<ContactRequest['status'], [string, ChipTone]> = {
   pending: ['ждёт ответа', 'mid'],
   accepted: ['контакты открыты', 'good'],
   declined: ['отклонён', 'low'],
+  cancelled: ['отозван', 'none'],
 };
 
-function RequestsList({ direction }: { direction: Direction }) {
+function RequestsList({
+  direction,
+  counterpart,
+  agreement,
+}: {
+  direction: Direction;
+  counterpart?: string;
+  agreement?: string;
+}) {
   const api = useApi();
   const blocks = useBlocks();
-  const [openAgreement, setOpenAgreement] = useState<string | null>(null);
+  const [openAgreement, setOpenAgreement] = useState<string | null>(agreement ?? null);
   const t = useTheme();
   const [items, setItems] = useState<ContactRequest[]>([]);
   const [cards, setCards] = useState<Record<string, Card>>({});
@@ -45,57 +56,89 @@ function RequestsList({ direction }: { direction: Direction }) {
   const [actionProblem, setActionProblem] = useState<Problem | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const request = useRef<AbortController>(null);
+  const focused = useIsFocused();
+  const visible = items.filter((r) => !blocks.ids?.has(r.counterpart_id));
+  const photos = useProfilePhotos(
+    api.profile,
+    focused && blocks.ids ? visible.map((r) => r.counterpart_id) : [],
+  );
 
   const load = useCallback(
     async (cursor: string | null) => {
+      request.current?.abort();
+      const controller = new AbortController();
+      request.current = controller;
       setLoading(true);
-      const { data, error } = await api.interaction.GET('/v1/contact-requests', {
-        params: { query: cursor ? { direction, cursor } : { direction } },
-      });
-      if (!data) {
-        setLoading(false);
-        setProblem(error ?? null);
-        return;
+      try {
+        const { data, error } = await api.interaction.GET('/v1/contact-requests', {
+          params: { query: { direction, cursor: cursor ?? undefined, counterpart_id: counterpart } },
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        if (!data) {
+          setProblem(error ?? networkProblem);
+          return;
+        }
+        const ids = [...new Set(data.items.map((r) => r.counterpart_id))];
+        if (ids.length > 0) {
+          const found = await api.matching
+            .POST('/v1/candidates/lookup', {
+              body: { user_ids: ids },
+              signal: controller.signal,
+            })
+            .catch(() => undefined);
+          if (controller.signal.aborted) return;
+          const fetched = found?.data?.items ?? [];
+          setCards((prev) => ({ ...prev, ...Object.fromEntries(fetched.map((c) => [c.user_id, c])) }));
+        }
+        setProblem(null);
+        setItems((prev) =>
+          cursor
+            ? [...prev, ...data.items.filter((item) => !prev.some(({ id }) => id === item.id))]
+            : data.items,
+        );
+        setNext(data.next_cursor);
+      } catch {
+        if (!controller.signal.aborted) setProblem(networkProblem);
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
       }
-      // Карточки собеседников страницы - одним запросом.
-      const ids = [...new Set(data.items.map((r) => r.counterpart_id))];
-      if (ids.length > 0) {
-        const found = await api.matching.POST('/v1/candidates/lookup', { body: { user_ids: ids } });
-        const fetched = found.data?.items ?? [];
-        setCards((prev) => ({ ...prev, ...Object.fromEntries(fetched.map((c) => [c.user_id, c])) }));
-      }
-      setLoading(false);
-      setProblem(null);
-      setItems((prev) => (cursor ? [...prev, ...data.items] : data.items));
-      setNext(data.next_cursor);
     },
-    [api, direction],
+    [api, counterpart, direction],
   );
 
-  useEffect(() => {
-    // Первая страница при открытии экрана.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void load(null);
-  }, [load]);
+  useFocusEffect(
+    useCallback(() => {
+      void load(null);
+      return () => request.current?.abort();
+    }, [load]),
+  );
 
-  async function answer(id: string, action: 'accept' | 'decline') {
+  async function answer(id: string, action: 'accept' | 'decline' | 'cancel') {
     setActionProblem(null);
     setBusy(id);
-    const path =
-      action === 'accept'
-        ? '/v1/contact-requests/{request_id}/accept'
-        : '/v1/contact-requests/{request_id}/decline';
-    const { data, error } = await api.interaction.POST(path, { params: { path: { request_id: id } } });
-    setBusy(null);
-    if (data) setItems((prev) => prev.map((r) => (r.id === id ? data : r)));
-    else setActionProblem(error ?? null);
+    const path = `/v1/contact-requests/{request_id}/${action}` as const;
+    try {
+      const { data, error } = await api.interaction.POST(path, { params: { path: { request_id: id } } });
+      if (data) setItems((prev) => prev.map((r) => (r.id === id ? data : r)));
+      else setActionProblem(error ?? networkProblem);
+    } catch {
+      setActionProblem(networkProblem);
+    } finally {
+      setBusy(null);
+    }
   }
 
-  if (problem) return <ErrorBox problem={problem} />;
+  if (problem)
+    return (
+      <ErrorBox problem={problem}>
+        <Button title="Повторить" onPress={() => void load(null)} />
+      </ErrorBox>
+    );
   if (loading && items.length === 0) return <Loading />;
-  // Запросы с заблокированными не показываются: блокировка их уже закрыла.
-  const visible = items.filter((r) => !blocks.ids?.has(r.counterpart_id));
   if (visible.length === 0 && !next) {
+    if (counterpart) return <Note kind="empty">Запрос недоступен</Note>;
     return direction === 'incoming' ? (
       <Note kind="empty" icon="📭">
         <T bold size={18}>
@@ -139,21 +182,23 @@ function RequestsList({ direction }: { direction: Direction }) {
               }
               style={styles.person}
             >
-              <Avatar id={r.counterpart_id} name={card?.display_name ?? '?'} size={52} />
+              <Avatar
+                id={r.counterpart_id}
+                name={card?.display_name ?? '?'}
+                size={52}
+                photo={photos[r.counterpart_id]}
+              />
               <View style={{ flex: 1, gap: 4 }}>
                 {card ? (
-                  <T bold size={16} color={t.accent}>
+                  <T bold size={17}>
                     {candidateTitle(card)}
                   </T>
                 ) : (
                   <T muted>Анкета недоступна</T>
                 )}
                 {card && (
-                  <T size={13}>
-                    <T bold size={13}>
-                      {formatBudget(card.budget_min_rub, card.budget_max_rub)}
-                    </T>{' '}
-                    · {card.occupation}
+                  <T muted size={13}>
+                    {[card.occupation, card.districts].filter(Boolean).join(' · ')}
                   </T>
                 )}
                 <View style={styles.chips}>
@@ -164,7 +209,27 @@ function RequestsList({ direction }: { direction: Direction }) {
                   {direction === 'incoming' ? 'Получен' : 'Отправлен'} {formatDate(r.created_at)}
                 </T>
               </View>
+              {card && (
+                <T color={t.accent} size={22}>
+                  ›
+                </T>
+              )}
             </Pressable>
+            {r.introduction && <Note>{r.introduction}</Note>}
+            {r.status === 'pending' && direction === 'outgoing' && (
+              <Button
+                title="Отозвать запрос"
+                disabled={busy !== null}
+                onPress={() => void answer(r.id, 'cancel')}
+              />
+            )}
+            {contact && (
+              <Button
+                primary
+                title="Открыть чат"
+                onPress={() => router.push({ pathname: '/chat/[requestId]', params: { requestId: r.id } })}
+              />
+            )}
             {contact && (
               <Note kind="ok">
                 <Text
@@ -181,20 +246,24 @@ function RequestsList({ direction }: { direction: Direction }) {
                 onPress={() => setOpenAgreement(openAgreement === r.id ? null : r.id)}
               />
             )}
-            {openAgreement === r.id && <AgreementEditor requestId={r.id} />}
+            {contact && openAgreement === r.id && <AgreementEditor requestId={r.id} />}
             {r.status === 'pending' && direction === 'incoming' && (
-              <View style={{ gap: 8 }}>
-                <Button
-                  success
-                  title="Принять и обменяться"
-                  disabled={busy === r.id}
-                  onPress={() => void answer(r.id, 'accept')}
-                />
-                <Button
-                  title="Отклонить"
-                  disabled={busy === r.id}
-                  onPress={() => void answer(r.id, 'decline')}
-                />
+              <View style={styles.actions}>
+                <View style={styles.action}>
+                  <Button
+                    title="Отклонить"
+                    disabled={busy !== null || loading}
+                    onPress={() => void answer(r.id, 'decline')}
+                  />
+                </View>
+                <View style={styles.action}>
+                  <Button
+                    success
+                    title="Принять"
+                    disabled={busy !== null || loading}
+                    onPress={() => void answer(r.id, 'accept')}
+                  />
+                </View>
               </View>
             )}
           </Panel>
@@ -215,7 +284,7 @@ function Tabs({ value, onChange }: { value: Direction; onChange: (d: Direction) 
   const t = useTheme();
   const tabs: [Direction, string][] = [
     ['incoming', 'Входящие'],
-    ['outgoing', 'Исходящие'],
+    ['outgoing', 'Отправленные'],
   ];
   return (
     <View style={[styles.tabs, { backgroundColor: t.soft }]} accessibilityRole="tablist">
@@ -239,18 +308,43 @@ function Tabs({ value, onChange }: { value: Direction; onChange: (d: Direction) 
   );
 }
 
-export default function RequestsScreen() {
-  const [direction, setDirection] = useState<Direction>('incoming');
+function RequestsScreen({
+  initialDirection,
+  counterpart,
+  agreement,
+}: {
+  initialDirection: Direction;
+  counterpart?: string;
+  agreement?: string;
+}) {
+  const [direction, setDirection] = useState<Direction>(initialDirection);
   return (
     <Screen>
+      <PageTitle title="Ваши запросы" description="Здесь решается, с кем продолжить общение." />
+      {counterpart && <Button title="Все запросы" onPress={() => router.replace('/requests')} />}
       <Tabs value={direction} onChange={setDirection} />
-      <RequestsList key={direction} direction={direction} />
+      <RequestsList key={direction} direction={direction} counterpart={counterpart} agreement={agreement} />
     </Screen>
+  );
+}
+
+export default function RequestsRoute() {
+  const params = useLocalSearchParams<{ direction?: string; counterpart_id?: string; agreement?: string }>();
+  const direction = params.direction === 'outgoing' ? 'outgoing' : 'incoming';
+  return (
+    <RequestsScreen
+      key={`${direction}:${params.counterpart_id}:${params.agreement}`}
+      initialDirection={direction}
+      counterpart={params.counterpart_id}
+      agreement={params.agreement}
+    />
   );
 }
 
 const styles = StyleSheet.create({
   person: { flexDirection: 'row', gap: 12 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  action: { flex: 1, minWidth: 118 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   tabs: { flexDirection: 'row', borderRadius: 12, padding: 4, gap: 4 },
   tab: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: 10 },

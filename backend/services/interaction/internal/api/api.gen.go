@@ -43,15 +43,18 @@ func (e ContactKind) Valid() bool {
 
 // Defines values for ContactRequestStatus.
 const (
-	Accepted ContactRequestStatus = "accepted"
-	Declined ContactRequestStatus = "declined"
-	Pending  ContactRequestStatus = "pending"
+	Accepted  ContactRequestStatus = "accepted"
+	Cancelled ContactRequestStatus = "cancelled"
+	Declined  ContactRequestStatus = "declined"
+	Pending   ContactRequestStatus = "pending"
 )
 
 // Valid indicates whether the value is a known member of the ContactRequestStatus enum.
 func (e ContactRequestStatus) Valid() bool {
 	switch e {
 	case Accepted:
+		return true
+	case Cancelled:
 		return true
 	case Declined:
 		return true
@@ -74,6 +77,51 @@ func (e Direction) Valid() bool {
 	case Incoming:
 		return true
 	case Outgoing:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NotificationKind.
+const (
+	NotifyAgreementUpdated NotificationKind = "agreement_updated"
+	NotifyChatMessage      NotificationKind = "chat_message"
+	NotifyRequestAccepted  NotificationKind = "request_accepted"
+	NotifyRequestDeclined  NotificationKind = "request_declined"
+	NotifyRequestReceived  NotificationKind = "request_received"
+)
+
+// Valid indicates whether the value is a known member of the NotificationKind enum.
+func (e NotificationKind) Valid() bool {
+	switch e {
+	case NotifyAgreementUpdated:
+		return true
+	case NotifyChatMessage:
+		return true
+	case NotifyRequestAccepted:
+		return true
+	case NotifyRequestDeclined:
+		return true
+	case NotifyRequestReceived:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PushSubscriptionInputProvider.
+const (
+	Expo PushSubscriptionInputProvider = "expo"
+	Web  PushSubscriptionInputProvider = "web"
+)
+
+// Valid indicates whether the value is a known member of the PushSubscriptionInputProvider enum.
+func (e PushSubscriptionInputProvider) Valid() bool {
+	switch e {
+	case Expo:
+		return true
+	case Web:
 		return true
 	default:
 		return false
@@ -222,6 +270,45 @@ type BlockList struct {
 	Items []Block `json:"items"`
 }
 
+// ChatInbox defines model for ChatInbox.
+type ChatInbox struct {
+	Items      []ChatSummary `json:"items"`
+	NextCursor *string       `json:"next_cursor,omitempty"`
+}
+
+// ChatMessage defines model for ChatMessage.
+type ChatMessage struct {
+	CreatedAt time.Time          `json:"created_at"`
+	Id        openapi_types.UUID `json:"id"`
+	SentByMe  bool               `json:"sent_by_me"`
+	Text      string             `json:"text"`
+}
+
+// ChatMessageInput defines model for ChatMessageInput.
+type ChatMessageInput struct {
+	ClientId openapi_types.UUID `json:"client_id"`
+	Text     string             `json:"text"`
+}
+
+// ChatPage defines model for ChatPage.
+type ChatPage struct {
+	CounterpartId openapi_types.UUID  `json:"counterpart_id"`
+	Items         []ChatMessage       `json:"items"`
+	NextCursor    *openapi_types.UUID `json:"next_cursor,omitempty"`
+
+	// ReadThrough Последнее уведомление о сообщении среди возвращённых сообщений. Используется для отметки прочтения.
+	ReadThrough *openapi_types.UUID `json:"read_through,omitempty"`
+}
+
+// ChatSummary defines model for ChatSummary.
+type ChatSummary struct {
+	ActivityAt    time.Time          `json:"activity_at"`
+	CounterpartId openapi_types.UUID `json:"counterpart_id"`
+	LastMessage   *ChatMessage       `json:"last_message,omitempty"`
+	RequestId     openapi_types.UUID `json:"request_id"`
+	UnreadCount   int64              `json:"unread_count"`
+}
+
 // Contact defines model for Contact.
 type Contact struct {
 	Kind ContactKind `json:"kind"`
@@ -246,6 +333,9 @@ type ContactRequest struct {
 	Direction Direction          `json:"direction"`
 	Id        openapi_types.UUID `json:"id"`
 
+	// Introduction Приветствие из запроса. Пустые приветствия и приветствия при блокировке не возвращаются.
+	Introduction *string `json:"introduction,omitempty"`
+
 	// RespondedAt Присутствует, когда status не pending
 	RespondedAt *time.Time           `json:"responded_at,omitempty"`
 	Status      ContactRequestStatus `json:"status"`
@@ -253,7 +343,9 @@ type ContactRequest struct {
 
 // ContactRequestCreate defines model for ContactRequestCreate.
 type ContactRequestCreate struct {
-	RecipientId openapi_types.UUID `json:"recipient_id"`
+	// Introduction Необязательное приветствие для получателя запроса. Ссылки и контактные данные запрещены.
+	Introduction *string            `json:"introduction,omitempty"`
+	RecipientId  openapi_types.UUID `json:"recipient_id"`
 }
 
 // ContactRequestPage defines model for ContactRequestPage.
@@ -288,6 +380,29 @@ type FieldError struct {
 	Message string `json:"message"`
 }
 
+// Notification defines model for Notification.
+type Notification struct {
+	CounterpartId openapi_types.UUID `json:"counterpart_id"`
+	CreatedAt     time.Time          `json:"created_at"`
+
+	// Direction incoming - запросы мне; outgoing - запросы от меня
+	Direction Direction          `json:"direction"`
+	Id        openapi_types.UUID `json:"id"`
+	Kind      NotificationKind   `json:"kind"`
+	Read      bool               `json:"read"`
+	RequestId openapi_types.UUID `json:"request_id"`
+}
+
+// NotificationKind defines model for NotificationKind.
+type NotificationKind string
+
+// NotificationPage defines model for NotificationPage.
+type NotificationPage struct {
+	Items       []Notification      `json:"items"`
+	NextCursor  *openapi_types.UUID `json:"next_cursor,omitempty"`
+	UnreadCount int64               `json:"unread_count"`
+}
+
 // Problem Единый формат ошибки (RFC 9457). Клиент ветвится по полю code.
 type Problem struct {
 	Code      string        `json:"code"`
@@ -298,6 +413,22 @@ type Problem struct {
 	Title     string        `json:"title"`
 	Type      string        `json:"type"`
 }
+
+// PushSubscriptionInput defines model for PushSubscriptionInput.
+type PushSubscriptionInput struct {
+	// Auth Секрет Web Push из браузерной подписки.
+	Auth *string `json:"auth,omitempty"`
+
+	// Destination HTTPS endpoint Web Push или токен Expo.
+	Destination string `json:"destination"`
+
+	// P256dh Публичный ключ браузерной подписки.
+	P256dh   *string                       `json:"p256dh,omitempty"`
+	Provider PushSubscriptionInputProvider `json:"provider"`
+}
+
+// PushSubscriptionInputProvider defines model for PushSubscriptionInput.Provider.
+type PushSubscriptionInputProvider string
 
 // Report defines model for Report.
 type Report struct {
@@ -331,6 +462,12 @@ type ReportReason string
 
 // ReportStatus defines model for ReportStatus.
 type ReportStatus string
+
+// ActivityLimit defines model for ActivityLimit.
+type ActivityLimit = int32
+
+// BeforeId defines model for BeforeId.
+type BeforeId = openapi_types.UUID
 
 // RequestId defines model for RequestId.
 type RequestId = openapi_types.UUID
@@ -375,6 +512,16 @@ type ListAdminTableRowsParams struct {
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ListChatsParams defines parameters for ListChats.
+type ListChatsParams struct {
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ReadChatJSONBody defines parameters for ReadChat.
+type ReadChatJSONBody struct {
+	Through openapi_types.UUID `json:"through"`
+}
+
 // ListContactRequestsParams defines parameters for ListContactRequests.
 type ListContactRequestsParams struct {
 	Direction Direction `form:"direction" json:"direction"`
@@ -387,14 +534,40 @@ type ListContactRequestsParams struct {
 	Limit  *int32  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ListChatMessagesParams defines parameters for ListChatMessages.
+type ListChatMessagesParams struct {
+	// Before Получить записи перед указанным идентификатором
+	Before *BeforeId `form:"before,omitempty" json:"before,omitempty"`
+
+	// After Получить сообщения, отправленные после указанного идентификатора
+	After *openapi_types.UUID `form:"after,omitempty" json:"after,omitempty"`
+	Limit *ActivityLimit      `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListNotificationsParams defines parameters for ListNotifications.
+type ListNotificationsParams struct {
+	// Before Получить записи перед указанным идентификатором
+	Before *BeforeId      `form:"before,omitempty" json:"before,omitempty"`
+	Limit  *ActivityLimit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ReadChatJSONRequestBody defines body for ReadChat for application/json ContentType.
+type ReadChatJSONRequestBody ReadChatJSONBody
+
 // CreateContactRequestJSONRequestBody defines body for CreateContactRequest for application/json ContentType.
 type CreateContactRequestJSONRequestBody = ContactRequestCreate
 
 // PutAgreementJSONRequestBody defines body for PutAgreement for application/json ContentType.
 type PutAgreementJSONRequestBody = AgreementInput
 
+// SendChatMessageJSONRequestBody defines body for SendChatMessage for application/json ContentType.
+type SendChatMessageJSONRequestBody = ChatMessageInput
+
 // PutMyContactJSONRequestBody defines body for PutMyContact for application/json ContentType.
 type PutMyContactJSONRequestBody = Contact
+
+// PutPushSubscriptionJSONRequestBody defines body for PutPushSubscription for application/json ContentType.
+type PutPushSubscriptionJSONRequestBody = PushSubscriptionInput
 
 // CreateReportJSONRequestBody defines body for CreateReport for application/json ContentType.
 type CreateReportJSONRequestBody = ReportCreate
@@ -422,6 +595,12 @@ type ServerInterface interface {
 	// BlockUser Заблокировать пользователя
 	// (PUT /v1/blocks/{user_id})
 	BlockUser(w http.ResponseWriter, r *http.Request, userId UserId)
+	// ListChats Список диалогов с последним сообщением и числом непрочитанных
+	// (GET /v1/chats)
+	ListChats(w http.ResponseWriter, r *http.Request, params ListChatsParams)
+	// ReadChat Отметить сообщения диалога прочитанными до полученной отметки
+	// (PUT /v1/chats/{request_id}/read)
+	ReadChat(w http.ResponseWriter, r *http.Request, requestId RequestId)
 	// ListContactRequests Запросы на контакт текущего пользователя
 	// (GET /v1/contact-requests)
 	ListContactRequests(w http.ResponseWriter, r *http.Request, params ListContactRequestsParams)
@@ -437,9 +616,18 @@ type ServerInterface interface {
 	// PutAgreement Записать договорённости пары
 	// (PUT /v1/contact-requests/{request_id}/agreement)
 	PutAgreement(w http.ResponseWriter, r *http.Request, requestId RequestId)
+	// CancelContactRequest Отозвать свой исходящий запрос до ответа
+	// (POST /v1/contact-requests/{request_id}/cancel)
+	CancelContactRequest(w http.ResponseWriter, r *http.Request, requestId RequestId)
 	// DeclineContactRequest Отклонить входящий запрос
 	// (POST /v1/contact-requests/{request_id}/decline)
 	DeclineContactRequest(w http.ResponseWriter, r *http.Request, requestId RequestId)
+	// ListChatMessages Страница переписки
+	// (GET /v1/contact-requests/{request_id}/messages)
+	ListChatMessages(w http.ResponseWriter, r *http.Request, requestId RequestId, params ListChatMessagesParams)
+	// SendChatMessage Отправить текстовое сообщение
+	// (POST /v1/contact-requests/{request_id}/messages)
+	SendChatMessage(w http.ResponseWriter, r *http.Request, requestId RequestId)
 	// ListFavorites Сохранённые текущим пользователем кандидаты
 	// (GET /v1/favorites)
 	ListFavorites(w http.ResponseWriter, r *http.Request)
@@ -455,6 +643,21 @@ type ServerInterface interface {
 	// PutMyContact Указать или заменить контакт текущего пользователя
 	// (PUT /v1/me/contact)
 	PutMyContact(w http.ResponseWriter, r *http.Request)
+	// ListNotifications Последние уведомления и количество непрочитанных
+	// (GET /v1/notifications)
+	ListNotifications(w http.ResponseWriter, r *http.Request, params ListNotificationsParams)
+	// ReadNotification Отметить своё уведомление прочитанным
+	// (PUT /v1/notifications/{notification_id}/read)
+	ReadNotification(w http.ResponseWriter, r *http.Request, notificationId openapi_types.UUID)
+	// GetPushSettings Получить публичный ключ браузерных пушей
+	// (GET /v1/push/settings)
+	GetPushSettings(w http.ResponseWriter, r *http.Request)
+	// DeletePushSubscription Отключить пуши для текущего пользователя на этом устройстве
+	// (DELETE /v1/push/subscriptions/{installation_id})
+	DeletePushSubscription(w http.ResponseWriter, r *http.Request, installationId openapi_types.UUID)
+	// PutPushSubscription Включить пуши на этом устройстве или в этом браузере
+	// (PUT /v1/push/subscriptions/{installation_id})
+	PutPushSubscription(w http.ResponseWriter, r *http.Request, installationId openapi_types.UUID)
 	// CreateReport Пожаловаться на пользователя
 	// (POST /v1/reports)
 	CreateReport(w http.ResponseWriter, r *http.Request)
@@ -506,6 +709,18 @@ func (_ Unimplemented) BlockUser(w http.ResponseWriter, r *http.Request, userId 
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// ListChats Список диалогов с последним сообщением и числом непрочитанных
+// (GET /v1/chats)
+func (_ Unimplemented) ListChats(w http.ResponseWriter, r *http.Request, params ListChatsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ReadChat Отметить сообщения диалога прочитанными до полученной отметки
+// (PUT /v1/chats/{request_id}/read)
+func (_ Unimplemented) ReadChat(w http.ResponseWriter, r *http.Request, requestId RequestId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // ListContactRequests Запросы на контакт текущего пользователя
 // (GET /v1/contact-requests)
 func (_ Unimplemented) ListContactRequests(w http.ResponseWriter, r *http.Request, params ListContactRequestsParams) {
@@ -536,9 +751,27 @@ func (_ Unimplemented) PutAgreement(w http.ResponseWriter, r *http.Request, requ
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// CancelContactRequest Отозвать свой исходящий запрос до ответа
+// (POST /v1/contact-requests/{request_id}/cancel)
+func (_ Unimplemented) CancelContactRequest(w http.ResponseWriter, r *http.Request, requestId RequestId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // DeclineContactRequest Отклонить входящий запрос
 // (POST /v1/contact-requests/{request_id}/decline)
 func (_ Unimplemented) DeclineContactRequest(w http.ResponseWriter, r *http.Request, requestId RequestId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListChatMessages Страница переписки
+// (GET /v1/contact-requests/{request_id}/messages)
+func (_ Unimplemented) ListChatMessages(w http.ResponseWriter, r *http.Request, requestId RequestId, params ListChatMessagesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// SendChatMessage Отправить текстовое сообщение
+// (POST /v1/contact-requests/{request_id}/messages)
+func (_ Unimplemented) SendChatMessage(w http.ResponseWriter, r *http.Request, requestId RequestId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -569,6 +802,36 @@ func (_ Unimplemented) GetMyContact(w http.ResponseWriter, r *http.Request) {
 // PutMyContact Указать или заменить контакт текущего пользователя
 // (PUT /v1/me/contact)
 func (_ Unimplemented) PutMyContact(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListNotifications Последние уведомления и количество непрочитанных
+// (GET /v1/notifications)
+func (_ Unimplemented) ListNotifications(w http.ResponseWriter, r *http.Request, params ListNotificationsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ReadNotification Отметить своё уведомление прочитанным
+// (PUT /v1/notifications/{notification_id}/read)
+func (_ Unimplemented) ReadNotification(w http.ResponseWriter, r *http.Request, notificationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetPushSettings Получить публичный ключ браузерных пушей
+// (GET /v1/push/settings)
+func (_ Unimplemented) GetPushSettings(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeletePushSubscription Отключить пуши для текущего пользователя на этом устройстве
+// (DELETE /v1/push/subscriptions/{installation_id})
+func (_ Unimplemented) DeletePushSubscription(w http.ResponseWriter, r *http.Request, installationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PutPushSubscription Включить пуши на этом устройстве или в этом браузере
+// (PUT /v1/push/subscriptions/{installation_id})
+func (_ Unimplemented) PutPushSubscription(w http.ResponseWriter, r *http.Request, installationId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -807,6 +1070,65 @@ func (siw *ServerInterfaceWrapper) BlockUser(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// ListChats operation middleware
+func (siw *ServerInterfaceWrapper) ListChats(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListChatsParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListChats(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReadChat operation middleware
+func (siw *ServerInterfaceWrapper) ReadChat(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "request_id" -------------
+	var requestId RequestId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "request_id", chi.URLParam(r, "request_id"), &requestId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "request_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReadChat(w, r, requestId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListContactRequests operation middleware
 func (siw *ServerInterfaceWrapper) ListContactRequests(w http.ResponseWriter, r *http.Request) {
 
@@ -971,6 +1293,32 @@ func (siw *ServerInterfaceWrapper) PutAgreement(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// CancelContactRequest operation middleware
+func (siw *ServerInterfaceWrapper) CancelContactRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "request_id" -------------
+	var requestId RequestId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "request_id", chi.URLParam(r, "request_id"), &requestId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "request_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CancelContactRequest(w, r, requestId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeclineContactRequest operation middleware
 func (siw *ServerInterfaceWrapper) DeclineContactRequest(w http.ResponseWriter, r *http.Request) {
 
@@ -988,6 +1336,100 @@ func (siw *ServerInterfaceWrapper) DeclineContactRequest(w http.ResponseWriter, 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DeclineContactRequest(w, r, requestId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListChatMessages operation middleware
+func (siw *ServerInterfaceWrapper) ListChatMessages(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "request_id" -------------
+	var requestId RequestId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "request_id", chi.URLParam(r, "request_id"), &requestId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "request_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListChatMessagesParams
+
+	// ------------- Optional query parameter "before" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "before", r.URL.Query(), &params.Before, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "before"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "before", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "after" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListChatMessages(w, r, requestId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SendChatMessage operation middleware
+func (siw *ServerInterfaceWrapper) SendChatMessage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "request_id" -------------
+	var requestId RequestId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "request_id", chi.URLParam(r, "request_id"), &requestId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "request_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SendChatMessage(w, r, requestId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1082,6 +1524,144 @@ func (siw *ServerInterfaceWrapper) PutMyContact(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PutMyContact(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListNotifications operation middleware
+func (siw *ServerInterfaceWrapper) ListNotifications(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListNotificationsParams
+
+	// ------------- Optional query parameter "before" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "before", r.URL.Query(), &params.Before, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "before"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "before", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListNotifications(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReadNotification operation middleware
+func (siw *ServerInterfaceWrapper) ReadNotification(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "notification_id" -------------
+	var notificationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "notification_id", chi.URLParam(r, "notification_id"), &notificationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "notification_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReadNotification(w, r, notificationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetPushSettings operation middleware
+func (siw *ServerInterfaceWrapper) GetPushSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPushSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeletePushSubscription operation middleware
+func (siw *ServerInterfaceWrapper) DeletePushSubscription(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "installation_id" -------------
+	var installationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "installation_id", chi.URLParam(r, "installation_id"), &installationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "installation_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeletePushSubscription(w, r, installationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutPushSubscription operation middleware
+func (siw *ServerInterfaceWrapper) PutPushSubscription(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "installation_id" -------------
+	var installationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "installation_id", chi.URLParam(r, "installation_id"), &installationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "installation_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutPushSubscription(w, r, installationId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1218,6 +1798,36 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/v1/push/settings", wrapper.GetPushSettings)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/v1/push/subscriptions/{installation_id}", wrapper.DeletePushSubscription)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/v1/push/subscriptions/{installation_id}", wrapper.PutPushSubscription)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/v1/chats", wrapper.ListChats)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/v1/chats/{request_id}/read", wrapper.ReadChat)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/v1/contact-requests/{request_id}/cancel", wrapper.CancelContactRequest)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/v1/notifications", wrapper.ListNotifications)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/v1/notifications/{notification_id}/read", wrapper.ReadNotification)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/v1/contact-requests/{request_id}/messages", wrapper.ListChatMessages)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/v1/contact-requests/{request_id}/messages", wrapper.SendChatMessage)
+	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/v1/admin/database", wrapper.GetAdminDatabase)
 	})
@@ -1887,6 +2497,111 @@ func (response BlockUserdefaultApplicationProblemPlusJSONResponse) VisitBlockUse
 	return err
 }
 
+type ListChatsRequestObject struct {
+	Params ListChatsParams
+}
+
+type ListChatsResponseObject interface {
+	VisitListChatsResponse(w http.ResponseWriter) error
+}
+
+type ListChats200JSONResponse ChatInbox
+
+func (response ListChats200JSONResponse) VisitListChatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListChats400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ListChats400ApplicationProblemPlusJSONResponse) VisitListChatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListChatsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListChatsdefaultApplicationProblemPlusJSONResponse) VisitListChatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReadChatRequestObject struct {
+	RequestId RequestId `json:"request_id"`
+	Body      *ReadChatJSONRequestBody
+}
+
+type ReadChatResponseObject interface {
+	VisitReadChatResponse(w http.ResponseWriter) error
+}
+
+type ReadChat204Response struct {
+}
+
+func (response ReadChat204Response) VisitReadChatResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ReadChat400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ReadChat400ApplicationProblemPlusJSONResponse) VisitReadChatResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReadChatdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ReadChatdefaultApplicationProblemPlusJSONResponse) VisitReadChatResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListContactRequestsRequestObject struct {
 	Params ListContactRequestsParams
 }
@@ -2387,6 +3102,73 @@ func (response PutAgreementdefaultApplicationProblemPlusJSONResponse) VisitPutAg
 	return err
 }
 
+type CancelContactRequestRequestObject struct {
+	RequestId RequestId `json:"request_id"`
+}
+
+type CancelContactRequestResponseObject interface {
+	VisitCancelContactRequestResponse(w http.ResponseWriter) error
+}
+
+type CancelContactRequest200JSONResponse ContactRequest
+
+func (response CancelContactRequest200JSONResponse) VisitCancelContactRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelContactRequest404ApplicationProblemPlusJSONResponse Problem
+
+func (response CancelContactRequest404ApplicationProblemPlusJSONResponse) VisitCancelContactRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelContactRequest409ApplicationProblemPlusJSONResponse Problem
+
+func (response CancelContactRequest409ApplicationProblemPlusJSONResponse) VisitCancelContactRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelContactRequestdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CancelContactRequestdefaultApplicationProblemPlusJSONResponse) VisitCancelContactRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeclineContactRequestRequestObject struct {
 	RequestId RequestId `json:"request_id"`
 }
@@ -2479,6 +3261,230 @@ type DeclineContactRequestdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response DeclineContactRequestdefaultApplicationProblemPlusJSONResponse) VisitDeclineContactRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListChatMessagesRequestObject struct {
+	RequestId RequestId `json:"request_id"`
+	Params    ListChatMessagesParams
+}
+
+type ListChatMessagesResponseObject interface {
+	VisitListChatMessagesResponse(w http.ResponseWriter) error
+}
+
+type ListChatMessages200JSONResponse ChatPage
+
+func (response ListChatMessages200JSONResponse) VisitListChatMessagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListChatMessages400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ListChatMessages400ApplicationProblemPlusJSONResponse) VisitListChatMessagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListChatMessages401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListChatMessages401ApplicationProblemPlusJSONResponse) VisitListChatMessagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListChatMessages404ApplicationProblemPlusJSONResponse struct {
+	RequestNotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response ListChatMessages404ApplicationProblemPlusJSONResponse) VisitListChatMessagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListChatMessages409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response ListChatMessages409ApplicationProblemPlusJSONResponse) VisitListChatMessagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListChatMessagesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListChatMessagesdefaultApplicationProblemPlusJSONResponse) VisitListChatMessagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendChatMessageRequestObject struct {
+	RequestId RequestId `json:"request_id"`
+	Body      *SendChatMessageJSONRequestBody
+}
+
+type SendChatMessageResponseObject interface {
+	VisitSendChatMessageResponse(w http.ResponseWriter) error
+}
+
+type SendChatMessage200JSONResponse ChatMessage
+
+func (response SendChatMessage200JSONResponse) VisitSendChatMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendChatMessage401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response SendChatMessage401ApplicationProblemPlusJSONResponse) VisitSendChatMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendChatMessage404ApplicationProblemPlusJSONResponse struct {
+	RequestNotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response SendChatMessage404ApplicationProblemPlusJSONResponse) VisitSendChatMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendChatMessage409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response SendChatMessage409ApplicationProblemPlusJSONResponse) VisitSendChatMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendChatMessage422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableEntityApplicationProblemPlusJSONResponse
+}
+
+func (response SendChatMessage422ApplicationProblemPlusJSONResponse) VisitSendChatMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendChatMessage429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response SendChatMessage429ApplicationProblemPlusJSONResponse) VisitSendChatMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendChatMessagedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SendChatMessagedefaultApplicationProblemPlusJSONResponse) VisitSendChatMessageResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -2861,6 +3867,281 @@ func (response PutMyContactdefaultApplicationProblemPlusJSONResponse) VisitPutMy
 	return err
 }
 
+type ListNotificationsRequestObject struct {
+	Params ListNotificationsParams
+}
+
+type ListNotificationsResponseObject interface {
+	VisitListNotificationsResponse(w http.ResponseWriter) error
+}
+
+type ListNotifications200JSONResponse NotificationPage
+
+func (response ListNotifications200JSONResponse) VisitListNotificationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListNotifications400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ListNotifications400ApplicationProblemPlusJSONResponse) VisitListNotificationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListNotifications401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListNotifications401ApplicationProblemPlusJSONResponse) VisitListNotificationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListNotificationsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListNotificationsdefaultApplicationProblemPlusJSONResponse) VisitListNotificationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReadNotificationRequestObject struct {
+	NotificationId openapi_types.UUID `json:"notification_id"`
+}
+
+type ReadNotificationResponseObject interface {
+	VisitReadNotificationResponse(w http.ResponseWriter) error
+}
+
+type ReadNotification204Response struct {
+}
+
+func (response ReadNotification204Response) VisitReadNotificationResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ReadNotification401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ReadNotification401ApplicationProblemPlusJSONResponse) VisitReadNotificationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReadNotificationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ReadNotificationdefaultApplicationProblemPlusJSONResponse) VisitReadNotificationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPushSettingsRequestObject struct {
+}
+
+type GetPushSettingsResponseObject interface {
+	VisitGetPushSettingsResponse(w http.ResponseWriter) error
+}
+
+type GetPushSettings200JSONResponse struct {
+	WebPublicKey *string `json:"web_public_key,omitempty"`
+}
+
+func (response GetPushSettings200JSONResponse) VisitGetPushSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPushSettings401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetPushSettings401ApplicationProblemPlusJSONResponse) VisitGetPushSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPushSettingsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetPushSettingsdefaultApplicationProblemPlusJSONResponse) VisitGetPushSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePushSubscriptionRequestObject struct {
+	InstallationId openapi_types.UUID `json:"installation_id"`
+}
+
+type DeletePushSubscriptionResponseObject interface {
+	VisitDeletePushSubscriptionResponse(w http.ResponseWriter) error
+}
+
+type DeletePushSubscription204Response struct {
+}
+
+func (response DeletePushSubscription204Response) VisitDeletePushSubscriptionResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeletePushSubscription401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response DeletePushSubscription401ApplicationProblemPlusJSONResponse) VisitDeletePushSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePushSubscriptiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeletePushSubscriptiondefaultApplicationProblemPlusJSONResponse) VisitDeletePushSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutPushSubscriptionRequestObject struct {
+	InstallationId openapi_types.UUID `json:"installation_id"`
+	Body           *PutPushSubscriptionJSONRequestBody
+}
+
+type PutPushSubscriptionResponseObject interface {
+	VisitPutPushSubscriptionResponse(w http.ResponseWriter) error
+}
+
+type PutPushSubscription204Response struct {
+}
+
+func (response PutPushSubscription204Response) VisitPutPushSubscriptionResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PutPushSubscription422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableEntityApplicationProblemPlusJSONResponse
+}
+
+func (response PutPushSubscription422ApplicationProblemPlusJSONResponse) VisitPutPushSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutPushSubscriptiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response PutPushSubscriptiondefaultApplicationProblemPlusJSONResponse) VisitPutPushSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CreateReportRequestObject struct {
 	Body *CreateReportJSONRequestBody
 }
@@ -3003,6 +4284,12 @@ type StrictServerInterface interface {
 	// BlockUser Заблокировать пользователя
 	// (PUT /v1/blocks/{user_id})
 	BlockUser(ctx context.Context, request BlockUserRequestObject) (BlockUserResponseObject, error)
+	// ListChats Список диалогов с последним сообщением и числом непрочитанных
+	// (GET /v1/chats)
+	ListChats(ctx context.Context, request ListChatsRequestObject) (ListChatsResponseObject, error)
+	// ReadChat Отметить сообщения диалога прочитанными до полученной отметки
+	// (PUT /v1/chats/{request_id}/read)
+	ReadChat(ctx context.Context, request ReadChatRequestObject) (ReadChatResponseObject, error)
 	// ListContactRequests Запросы на контакт текущего пользователя
 	// (GET /v1/contact-requests)
 	ListContactRequests(ctx context.Context, request ListContactRequestsRequestObject) (ListContactRequestsResponseObject, error)
@@ -3018,9 +4305,18 @@ type StrictServerInterface interface {
 	// PutAgreement Записать договорённости пары
 	// (PUT /v1/contact-requests/{request_id}/agreement)
 	PutAgreement(ctx context.Context, request PutAgreementRequestObject) (PutAgreementResponseObject, error)
+	// CancelContactRequest Отозвать свой исходящий запрос до ответа
+	// (POST /v1/contact-requests/{request_id}/cancel)
+	CancelContactRequest(ctx context.Context, request CancelContactRequestRequestObject) (CancelContactRequestResponseObject, error)
 	// DeclineContactRequest Отклонить входящий запрос
 	// (POST /v1/contact-requests/{request_id}/decline)
 	DeclineContactRequest(ctx context.Context, request DeclineContactRequestRequestObject) (DeclineContactRequestResponseObject, error)
+	// ListChatMessages Страница переписки
+	// (GET /v1/contact-requests/{request_id}/messages)
+	ListChatMessages(ctx context.Context, request ListChatMessagesRequestObject) (ListChatMessagesResponseObject, error)
+	// SendChatMessage Отправить текстовое сообщение
+	// (POST /v1/contact-requests/{request_id}/messages)
+	SendChatMessage(ctx context.Context, request SendChatMessageRequestObject) (SendChatMessageResponseObject, error)
 	// ListFavorites Сохранённые текущим пользователем кандидаты
 	// (GET /v1/favorites)
 	ListFavorites(ctx context.Context, request ListFavoritesRequestObject) (ListFavoritesResponseObject, error)
@@ -3036,6 +4332,21 @@ type StrictServerInterface interface {
 	// PutMyContact Указать или заменить контакт текущего пользователя
 	// (PUT /v1/me/contact)
 	PutMyContact(ctx context.Context, request PutMyContactRequestObject) (PutMyContactResponseObject, error)
+	// ListNotifications Последние уведомления и количество непрочитанных
+	// (GET /v1/notifications)
+	ListNotifications(ctx context.Context, request ListNotificationsRequestObject) (ListNotificationsResponseObject, error)
+	// ReadNotification Отметить своё уведомление прочитанным
+	// (PUT /v1/notifications/{notification_id}/read)
+	ReadNotification(ctx context.Context, request ReadNotificationRequestObject) (ReadNotificationResponseObject, error)
+	// GetPushSettings Получить публичный ключ браузерных пушей
+	// (GET /v1/push/settings)
+	GetPushSettings(ctx context.Context, request GetPushSettingsRequestObject) (GetPushSettingsResponseObject, error)
+	// DeletePushSubscription Отключить пуши для текущего пользователя на этом устройстве
+	// (DELETE /v1/push/subscriptions/{installation_id})
+	DeletePushSubscription(ctx context.Context, request DeletePushSubscriptionRequestObject) (DeletePushSubscriptionResponseObject, error)
+	// PutPushSubscription Включить пуши на этом устройстве или в этом браузере
+	// (PUT /v1/push/subscriptions/{installation_id})
+	PutPushSubscription(ctx context.Context, request PutPushSubscriptionRequestObject) (PutPushSubscriptionResponseObject, error)
 	// CreateReport Пожаловаться на пользователя
 	// (POST /v1/reports)
 	CreateReport(ctx context.Context, request CreateReportRequestObject) (CreateReportResponseObject, error)
@@ -3259,6 +4570,65 @@ func (sh *strictHandler) BlockUser(w http.ResponseWriter, r *http.Request, userI
 	}
 }
 
+// ListChats operation middleware
+func (sh *strictHandler) ListChats(w http.ResponseWriter, r *http.Request, params ListChatsParams) {
+	var request ListChatsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListChats(ctx, request.(ListChatsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListChats")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListChatsResponseObject); ok {
+		if err := validResponse.VisitListChatsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReadChat operation middleware
+func (sh *strictHandler) ReadChat(w http.ResponseWriter, r *http.Request, requestId RequestId) {
+	var request ReadChatRequestObject
+
+	request.RequestId = requestId
+
+	var body ReadChatJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ReadChat(ctx, request.(ReadChatRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReadChat")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReadChatResponseObject); ok {
+		if err := validResponse.VisitReadChatResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListContactRequests operation middleware
 func (sh *strictHandler) ListContactRequests(w http.ResponseWriter, r *http.Request, params ListContactRequestsParams) {
 	var request ListContactRequestsRequestObject
@@ -3401,6 +4771,32 @@ func (sh *strictHandler) PutAgreement(w http.ResponseWriter, r *http.Request, re
 	}
 }
 
+// CancelContactRequest operation middleware
+func (sh *strictHandler) CancelContactRequest(w http.ResponseWriter, r *http.Request, requestId RequestId) {
+	var request CancelContactRequestRequestObject
+
+	request.RequestId = requestId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CancelContactRequest(ctx, request.(CancelContactRequestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CancelContactRequest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CancelContactRequestResponseObject); ok {
+		if err := validResponse.VisitCancelContactRequestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // DeclineContactRequest operation middleware
 func (sh *strictHandler) DeclineContactRequest(w http.ResponseWriter, r *http.Request, requestId RequestId) {
 	var request DeclineContactRequestRequestObject
@@ -3420,6 +4816,66 @@ func (sh *strictHandler) DeclineContactRequest(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DeclineContactRequestResponseObject); ok {
 		if err := validResponse.VisitDeclineContactRequestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListChatMessages operation middleware
+func (sh *strictHandler) ListChatMessages(w http.ResponseWriter, r *http.Request, requestId RequestId, params ListChatMessagesParams) {
+	var request ListChatMessagesRequestObject
+
+	request.RequestId = requestId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListChatMessages(ctx, request.(ListChatMessagesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListChatMessages")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListChatMessagesResponseObject); ok {
+		if err := validResponse.VisitListChatMessagesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SendChatMessage operation middleware
+func (sh *strictHandler) SendChatMessage(w http.ResponseWriter, r *http.Request, requestId RequestId) {
+	var request SendChatMessageRequestObject
+
+	request.RequestId = requestId
+
+	var body SendChatMessageJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SendChatMessage(ctx, request.(SendChatMessageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SendChatMessage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SendChatMessageResponseObject); ok {
+		if err := validResponse.VisitSendChatMessageResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -3558,6 +5014,141 @@ func (sh *strictHandler) PutMyContact(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// ListNotifications operation middleware
+func (sh *strictHandler) ListNotifications(w http.ResponseWriter, r *http.Request, params ListNotificationsParams) {
+	var request ListNotificationsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListNotifications(ctx, request.(ListNotificationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListNotifications")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListNotificationsResponseObject); ok {
+		if err := validResponse.VisitListNotificationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReadNotification operation middleware
+func (sh *strictHandler) ReadNotification(w http.ResponseWriter, r *http.Request, notificationId openapi_types.UUID) {
+	var request ReadNotificationRequestObject
+
+	request.NotificationId = notificationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ReadNotification(ctx, request.(ReadNotificationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReadNotification")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReadNotificationResponseObject); ok {
+		if err := validResponse.VisitReadNotificationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPushSettings operation middleware
+func (sh *strictHandler) GetPushSettings(w http.ResponseWriter, r *http.Request) {
+	var request GetPushSettingsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetPushSettings(ctx, request.(GetPushSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPushSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPushSettingsResponseObject); ok {
+		if err := validResponse.VisitGetPushSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeletePushSubscription operation middleware
+func (sh *strictHandler) DeletePushSubscription(w http.ResponseWriter, r *http.Request, installationId openapi_types.UUID) {
+	var request DeletePushSubscriptionRequestObject
+
+	request.InstallationId = installationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeletePushSubscription(ctx, request.(DeletePushSubscriptionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeletePushSubscription")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeletePushSubscriptionResponseObject); ok {
+		if err := validResponse.VisitDeletePushSubscriptionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutPushSubscription operation middleware
+func (sh *strictHandler) PutPushSubscription(w http.ResponseWriter, r *http.Request, installationId openapi_types.UUID) {
+	var request PutPushSubscriptionRequestObject
+
+	request.InstallationId = installationId
+
+	var body PutPushSubscriptionJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutPushSubscription(ctx, request.(PutPushSubscriptionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutPushSubscription")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutPushSubscriptionResponseObject); ok {
+		if err := validResponse.VisitPutPushSubscriptionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // CreateReport operation middleware
 func (sh *strictHandler) CreateReport(w http.ResponseWriter, r *http.Request) {
 	var request CreateReportRequestObject
@@ -3594,101 +5185,127 @@ func (sh *strictHandler) CreateReport(w http.ResponseWriter, r *http.Request) {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"7TFy0xj2zXub/zcA",
+	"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",
+	"JtdPDl7tRpgU1UFQwPa97f8bAA==",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

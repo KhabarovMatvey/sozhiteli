@@ -54,6 +54,7 @@ services:
       - "443:443/udp"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./downloads:/srv/downloads:ro
       - caddy-data:/data
       - caddy-config:/config
     depends_on:
@@ -224,6 +225,8 @@ services:
     environment:
       <<: *service-env
       DATABASE_URL: postgres://interaction_app:${INTERACTION_APP_PASSWORD}@postgres:5432/interaction_db?sslmode=disable
+      PUSH_SUBSCRIBER: https://${DOMAIN}
+      EXPO_PUSH_ACCESS_TOKEN: ${EXPO_PUSH_ACCESS_TOKEN:-}
     healthcheck:
       test: ["CMD", "/interaction", "healthcheck"]
       interval: 5s

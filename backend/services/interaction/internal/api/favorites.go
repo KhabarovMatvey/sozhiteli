@@ -86,10 +86,9 @@ func (s *Server) RemoveFavorite(ctx context.Context, request RemoveFavoriteReque
 	return RemoveFavorite204Response{}, nil
 }
 
-// agreementRequest loads the request the caller takes part in and checks that
-// an agreement may exist for it: the request is accepted and nobody blocked
-// the other.
-func (s *Server) agreementRequest(ctx context.Context, q *store.Queries, userID, requestID uuid.UUID) (store.ContactRequest, error) {
+// acceptedRequest limits access to the participants of an accepted request.
+// When called in a transaction, lock serializes the operation with blocking.
+func acceptedRequest(ctx context.Context, q *store.Queries, userID, requestID uuid.UUID, lock bool) (store.ContactRequest, error) {
 	request, err := q.GetRequestForParticipant(ctx, store.GetRequestForParticipantParams{ID: requestID, UserID: userID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return store.ContactRequest{}, errRequestNotFound
@@ -98,7 +97,12 @@ func (s *Server) agreementRequest(ctx context.Context, q *store.Queries, userID,
 		return store.ContactRequest{}, fmt.Errorf("load request: %w", err)
 	}
 	if request.Status != string(Accepted) {
-		return store.ContactRequest{}, problem.Conflict("not_accepted", "agreements are available after the contact exchange")
+		return store.ContactRequest{}, problem.Conflict("not_accepted", "the contact request must be accepted first")
+	}
+	if lock {
+		if err := lockParticipants(ctx, q, request); err != nil {
+			return store.ContactRequest{}, err
+		}
 	}
 	blocked, err := q.BlockExistsBetween(ctx, store.BlockExistsBetweenParams{UserA: request.SenderID, UserB: request.RecipientID})
 	if err != nil {
@@ -116,7 +120,7 @@ func (s *Server) GetAgreement(ctx context.Context, request GetAgreementRequestOb
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.agreementRequest(ctx, s.queries, userID, request.RequestId); err != nil {
+	if _, err := acceptedRequest(ctx, s.queries, userID, request.RequestId, false); err != nil {
 		return nil, err
 	}
 	row, err := s.queries.GetAgreement(ctx, request.RequestId)
@@ -149,10 +153,16 @@ func (s *Server) PutAgreement(ctx context.Context, request PutAgreementRequestOb
 	}
 	var result Agreement
 	err = s.inTx(ctx, func(q *store.Queries) error {
-		if _, err := s.agreementRequest(ctx, q, userID, request.RequestId); err != nil {
+		pair, err := acceptedRequest(ctx, q, userID, request.RequestId, true)
+		if err != nil {
 			return err
 		}
 		row, err := q.UpsertAgreement(ctx, store.UpsertAgreementParams{RequestID: request.RequestId, Items: raw, UpdatedBy: userID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			row, err = q.GetAgreement(ctx, request.RequestId)
+		} else if err == nil {
+			err = notify(ctx, q, counterpart(pair, userID), pair.ID, NotifyAgreementUpdated)
+		}
 		if err != nil {
 			return fmt.Errorf("save agreement: %w", err)
 		}

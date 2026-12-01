@@ -13,7 +13,7 @@ import Link from 'next/link';
 
 import type { City } from '@/lib/reference';
 
-import { avatarTone, initials } from './avatar';
+import { avatarTone, initials, ProfileImage } from './avatar';
 
 type Card = MatchingSchemas['CandidateCard'];
 
@@ -41,13 +41,17 @@ export function candidateTitle(card: Card): string {
 }
 
 /** Плитка кандидата в выдаче — как карточка объявления. */
-export function CandidateTile({ card, cities }: { card: Card; cities?: City[] }) {
+export function CandidateTile({ card, cities, photo }: { card: Card; cities?: City[]; photo?: string }) {
   const city = cityName(cities, card.city_id);
   const where = [city, card.districts].filter(Boolean).join(', ');
   return (
     <Link href={`/candidates/${card.user_id}`} className="tile">
       <div className={`tile-cover ${avatarTone(card.user_id)}`}>
-        <span className="avatar-initials">{initials(card.display_name)}</span>
+        {photo ? (
+          <ProfileImage photo={photo} className="profile-image tile-photo" />
+        ) : (
+          <span className="avatar-initials">{initials(card.display_name)}</span>
+        )}
         <span className="tile-badge">
           <MatchChip card={card} solid />
         </span>

@@ -106,10 +106,20 @@ paths:
         взаимное соблюдение предпочтения по полу соседа, совместимые сценарии
         (pair - pair; room_offer - pair с accepts_room) и одинаковые ответы на
         обязательные вопросы обеих сторон (required_habits). Сам пользователь в
-        выдачу не попадает. Сортировка - по убыванию времени обновления анкеты.
+        выдачу не попадает. По умолчанию первыми идут свежие анкеты. Рекомендации
+        сортируют тех же кандидатов по разнице числа совпадений и различий
+        в сопоставимых ответах, при равенстве — по свежести анкеты.
       x-implementation-status: implemented
       parameters:
         - $ref: '#/components/parameters/Cursor'
+        - name: sort
+          in: query
+          required: false
+          description: При смене сортировки начните с первой страницы.
+          schema:
+            type: string
+            enum: [recent, recommended]
+            default: recent
         - name: limit
           in: query
           required: false
@@ -129,6 +139,35 @@ paths:
             type: string
             minLength: 2
             maxLength: 50
+        - name: budget_min
+          in: query
+          description: Нижняя граница бюджета за месяц на человека.
+          schema:
+            type: integer
+            format: int32
+            minimum: 0
+            maximum: 1000000
+        - name: budget_max
+          in: query
+          description: Верхняя граница бюджета за месяц на человека.
+          schema:
+            type: integer
+            format: int32
+            minimum: 0
+            maximum: 1000000
+        - name: move_in
+          in: query
+          description: Дата должна входить в интервал возможного заселения кандидата.
+          schema:
+            type: string
+            format: date
+        - name: scenario
+          in: query
+          description: Оставить только выбранный тип предложения.
+          schema:
+            type: string
+            enum: [pair, room_offer]
+            x-enum-varnames: [FilterPair, FilterRoomOffer]
       responses:
         '200':
           description: Страница выдачи

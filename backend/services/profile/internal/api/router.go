@@ -34,7 +34,11 @@ func NewHandler(logger *slog.Logger, verifier *auth.Verifier, server StrictServe
 	router.MethodNotAllowed(httpserver.MethodNotAllowed)
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasPrefix(r.URL.Path, "/v1/admin/") {
+			if strings.HasPrefix(r.URL.Path, "/v1/admin/") ||
+				strings.HasPrefix(r.URL.Path, "/v1/room-photos/") ||
+				strings.HasPrefix(r.URL.Path, "/v1/me/room-photos") ||
+				r.URL.Path == "/v1/me/profile/photo" ||
+				r.URL.Path == "/v1/profile-photos/lookup" {
 				w.Header().Set("Cache-Control", "no-store")
 			}
 			next.ServeHTTP(w, r)

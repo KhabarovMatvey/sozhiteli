@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
 import { ProfileForm } from '@/components/profile-form';
+import { ProfilePhotoEditor } from '@/components/profile-photo-editor';
+import { RoomGallery } from '@/components/room-gallery';
 import { RequireAuth } from '@/components/require-auth';
 import { ErrorMessage, Loading } from '@/components/states';
 import { useApi } from '@/lib/api';
@@ -42,6 +44,10 @@ function ProfileScreen() {
       <div className="page-head">
         <h1>{profile ? 'Моя анкета' : 'Создайте анкету'}</h1>
       </div>
+      {profile && (
+        <ProfilePhotoEditor key={profile.user_id} id={profile.user_id} name={profile.display_name} />
+      )}
+      {profile?.scenario === 'room_offer' && <RoomGallery owner="me" />}
       {profile === null && (
         <p className="info mb-16">
           Заполните анкету — после этого вы увидите подходящих соседей, а они вас. Это займёт пару минут.

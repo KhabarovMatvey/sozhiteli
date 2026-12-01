@@ -86,6 +86,8 @@ export function createApiClients(options: ApiClientOptions): ApiClients {
 export * from './presentation';
 export * from './shares';
 export * from './access';
+export * from './profile-photo-format';
+export * from './candidate-filters';
 
 /** Проверяет, что значение - ошибка API в едином формате. */
 export function isProblem(value: unknown): value is Problem {

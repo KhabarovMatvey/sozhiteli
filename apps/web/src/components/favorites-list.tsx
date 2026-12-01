@@ -6,6 +6,7 @@
  * Карточки - из Matching (lookupCandidates), статусы - из запросов на контакт.
  */
 import { type InteractionSchemas, type MatchingSchemas } from '@sozhiteli/api-client';
+import { useProfilePhotos } from '@sozhiteli/api-client/profile-photo';
 import { useEffect, useState } from 'react';
 
 import { useApi } from '@/lib/api';
@@ -21,13 +22,30 @@ const statusText: Record<Status, string> = {
   pending: 'запрос ждёт ответа',
   accepted: 'контакты открыты',
   declined: 'запрос отклонён',
+  cancelled: 'запрос отозван',
 };
 
-export function FavoritesList({ ids, cities }: { ids: string[]; cities?: City[] }) {
+export function FavoritesList({
+  ids,
+  cities,
+  blockedIds,
+}: {
+  ids: string[];
+  cities?: City[];
+  blockedIds?: Set<string>;
+}) {
   const api = useApi();
   const [cards, setCards] = useState<Card[] | null>(null);
   const [statuses, setStatuses] = useState<Record<string, Status>>({});
   const key = ids.join(',');
+  const photos = useProfilePhotos(
+    api.profile,
+    blockedIds
+      ? (cards ?? [])
+          .filter((card) => card.search_status === 'searching' && !blockedIds.has(card.user_id))
+          .map((card) => card.user_id)
+      : [],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -44,7 +62,10 @@ export function FavoritesList({ ids, cities }: { ids: string[]; cities?: City[] 
       const byId = new Map((found.data?.items ?? []).map((c) => [c.user_id, c]));
       setCards(userIds.map((id) => byId.get(id)).filter((c): c is Card => Boolean(c)));
       const next: Record<string, Status> = {};
-      for (const r of requests.flatMap((page) => page.data?.items ?? [])) next[r.counterpart_id] = r.status;
+      for (const r of requests.flatMap((page) => page.data?.items ?? [])) {
+        if (!next[r.counterpart_id] || next[r.counterpart_id] === 'cancelled')
+          next[r.counterpart_id] = r.status;
+      }
       setStatuses(next);
     });
     return () => {
@@ -64,7 +85,7 @@ export function FavoritesList({ ids, cities }: { ids: string[]; cities?: City[] 
     <ul className="grid-cards">
       {cards.map((card) => (
         <li key={card.user_id} className="stack stack-tight">
-          <CandidateTile card={card} cities={cities} />
+          <CandidateTile card={card} cities={cities} photo={photos[card.user_id]} />
           <span className={`chip ${statuses[card.user_id] === 'accepted' ? 'chip-good' : ''}`}>
             {statuses[card.user_id] ? statusText[statuses[card.user_id]!] : 'ещё не связывались'}
           </span>

@@ -1,5 +1,7 @@
 'use client';
 
+import { RoomPhotoModeration } from '@/components/room-photo-moderation';
+
 import type { InteractionSchemas, MatchingSchemas, ProfileSchemas, Problem } from '@sozhiteli/api-client';
 import {
   formatBudget,
@@ -948,11 +950,14 @@ function Dashboard() {
           {tab === 'overview' ? (
             <Overview revision={revision} />
           ) : tab === 'reports' ? (
-            <ReportsPanel
-              revision={revision}
-              onEdit={setEditing}
-              onChanged={() => setRevision((value) => value + 1)}
-            />
+            <>
+              <RoomPhotoModeration />
+              <ReportsPanel
+                revision={revision}
+                onEdit={setEditing}
+                onChanged={() => setRevision((value) => value + 1)}
+              />
+            </>
           ) : tab === 'users' ? (
             <UsersPanel revision={revision} onEdit={setEditing} />
           ) : tab === 'profiles' ? (

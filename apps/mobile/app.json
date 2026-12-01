@@ -2,7 +2,7 @@
   "expo": {
     "name": "Сожители",
     "slug": "sozhiteli",
-    "version": "0.0.0",
+    "version": "0.1.0",
     "scheme": "sozhiteli",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
@@ -11,12 +11,33 @@
       "supportsTablet": false
     },
     "android": {
-      "package": "app.sozhiteli.mobile"
+      "package": "app.sozhiteli.mobile",
+      "versionCode": 2
     },
-    "plugins": ["expo-router", "expo-secure-store", "expo-web-browser"],
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-web-browser",
+      "expo-notifications",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Разрешите «Сожителям» выбрать фотографию для вашей анкеты.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ]
+    ],
     "web": {
       "bundler": "metro",
       "output": "single"
-    }
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "40b928da-9f4e-425e-9770-16ebb264b359"
+      }
+    },
+    "owner": "pickpock"
   }
 }

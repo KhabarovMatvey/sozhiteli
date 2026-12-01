@@ -18,6 +18,15 @@ type Agreement struct {
 	UpdatedAt time.Time
 }
 
+type ChatMessage struct {
+	ID        uuid.UUID
+	RequestID uuid.UUID
+	AuthorID  uuid.UUID
+	ClientID  uuid.UUID
+	Body      string
+	CreatedAt time.Time
+}
+
 type Contact struct {
 	UserID    uuid.UUID
 	Kind      string
@@ -26,18 +35,52 @@ type Contact struct {
 }
 
 type ContactRequest struct {
-	ID          uuid.UUID
-	SenderID    uuid.UUID
-	RecipientID uuid.UUID
-	Status      string
-	CreatedAt   time.Time
-	RespondedAt pgtype.Timestamptz
+	ID           uuid.UUID
+	SenderID     uuid.UUID
+	RecipientID  uuid.UUID
+	Status       string
+	CreatedAt    time.Time
+	RespondedAt  pgtype.Timestamptz
+	Introduction string
 }
 
 type Favorite struct {
 	OwnerID   uuid.UUID
 	UserID    uuid.UUID
 	CreatedAt time.Time
+}
+
+type Notification struct {
+	ID        uuid.UUID
+	OwnerID   uuid.UUID
+	RequestID uuid.UUID
+	Kind      string
+	CreatedAt time.Time
+	ReadAt    pgtype.Timestamptz
+	MessageID pgtype.UUID
+}
+
+type PushDelivery struct {
+	NotificationID uuid.UUID
+	InstallationID uuid.UUID
+	AvailableAt    time.Time
+	Attempts       int32
+}
+
+type PushInstallation struct {
+	ID          uuid.UUID
+	OwnerID     uuid.UUID
+	Provider    string
+	Destination string
+	P256dh      string
+	Auth        string
+	UpdatedAt   time.Time
+}
+
+type PushKey struct {
+	Singleton  bool
+	PublicKey  string
+	PrivateKey string
 }
 
 type Report struct {
@@ -55,4 +98,16 @@ type UserBlock struct {
 	BlockerID uuid.UUID
 	BlockedID uuid.UUID
 	CreatedAt time.Time
+}
+
+type VisibleNotification struct {
+	ID          uuid.UUID
+	OwnerID     uuid.UUID
+	RequestID   uuid.UUID
+	Kind        string
+	CreatedAt   time.Time
+	ReadAt      pgtype.Timestamptz
+	MessageID   pgtype.UUID
+	SenderID    uuid.UUID
+	RecipientID uuid.UUID
 }

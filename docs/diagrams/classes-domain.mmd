@@ -1,0 +1,96 @@
+classDiagram
+    direction TB
+
+    namespace Identity {
+        class KeycloakUser["User · Пользователь"] {
+            <<external>>
+            +UUID id
+        }
+    }
+
+    namespace ProfileService {
+        class Profile["Profile · Анкета"] {
+            +UUID UserID
+            +string DisplayName
+            +int16 CityID
+            +int32 BudgetMinRub
+            +int32 BudgetMaxRub
+            +Date MoveInFrom
+            +Date MoveInTo
+            +string Scenario
+            +bool AcceptsRoom
+            +string SearchStatus
+        }
+        class City["City · Город"] {
+            +int16 ID
+            +string Name
+            +string Region
+        }
+    }
+
+    namespace InteractionService {
+        class Contact["Contact · Контакт"] {
+            +UUID UserID
+            +string Kind
+            +string Value
+            +DateTime UpdatedAt
+        }
+        class ContactRequest["ContactRequest · Запрос"] {
+            +UUID ID
+            +UUID SenderID
+            +UUID RecipientID
+            +string Status
+            +DateTime CreatedAt
+            +DateTime? RespondedAt
+        }
+        class Agreement["Agreement · Договорённости"] {
+            +UUID RequestID
+            +JSON Items
+            +UUID UpdatedBy
+            +DateTime UpdatedAt
+        }
+        class Favorite["Favorite · Избранное"] {
+            +UUID OwnerID
+            +UUID UserID
+            +DateTime CreatedAt
+        }
+        class UserBlock["UserBlock · Блокировка"] {
+            +UUID BlockerID
+            +UUID BlockedID
+            +DateTime CreatedAt
+        }
+        class Report["Report · Жалоба"] {
+            +UUID ID
+            +UUID ReporterID
+            +UUID ReportedID
+            +string Reason
+            +string Comment
+            +string Status
+            +DateTime CreatedAt
+            +DateTime? ResolvedAt
+        }
+    }
+
+    KeycloakUser "1" -- "0..1" Profile : анкета
+    City "1" <-- "0..*" Profile : город
+    KeycloakUser "1" -- "0..1" Contact : контакт
+    KeycloakUser "1" -- "0..*" ContactRequest : отправитель
+    KeycloakUser "1" -- "0..*" ContactRequest : получатель
+    ContactRequest "1" *-- "0..1" Agreement : договорённости пары
+    KeycloakUser "1" -- "0..*" Agreement : последний редактор
+    KeycloakUser "1" -- "0..*" Favorite : владелец
+    KeycloakUser "1" -- "0..*" Favorite : сохранённый пользователь
+    KeycloakUser "1" -- "0..*" UserBlock : инициатор
+    KeycloakUser "1" -- "0..*" UserBlock : заблокированный
+    KeycloakUser "1" -- "0..*" Report : автор
+    KeycloakUser "1" -- "0..*" Report : адресат жалобы
+
+    style KeycloakUser fill:#fff7ed,stroke:#c2410c,color:#7c2d12
+    style Profile fill:#eff6ff,stroke:#2563eb,color:#172554
+    style City fill:#eff6ff,stroke:#2563eb,color:#172554
+    style Contact fill:#f0fdf4,stroke:#15803d,color:#14532d
+    style ContactRequest fill:#f0fdf4,stroke:#15803d,color:#14532d
+    style Agreement fill:#f0fdf4,stroke:#15803d,color:#14532d
+    style Favorite fill:#f0fdf4,stroke:#15803d,color:#14532d
+    style UserBlock fill:#f0fdf4,stroke:#15803d,color:#14532d
+    style Report fill:#f0fdf4,stroke:#15803d,color:#14532d

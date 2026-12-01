@@ -111,7 +111,7 @@ func Validate(in Input, now time.Time, def questionnaire.Definition) []problem.F
 		if n := utf8.RuneCountInString(f.value); n < f.min || n > f.max {
 			add(f.name, CodeOutOfRange, fmt.Sprintf("%s must be %d to %d characters long after trimming", f.name, f.min, f.max))
 		}
-		if containsContact(f.value) {
+		if ContainsContact(f.value) {
 			add(f.name, CodeContactNotAllowed, f.name+" must not contain contacts, links or phone numbers")
 		}
 	}
@@ -186,11 +186,11 @@ var (
 	longDigitRun    = regexp.MustCompile(`[0-9]{7,}`)
 )
 
-// containsContact reports whether free text carries a way to reach the person
+// ContainsContact reports whether free text carries a way to reach the person
 // directly. Such text would bypass the contact exchange, which only reveals a
 // contact after mutual consent (README.md, section 7). It is a barrier against
 // simple workarounds, not a guarantee.
-func containsContact(text string) bool {
+func ContainsContact(text string) bool {
 	lower := strings.ToLower(text)
 	for _, marker := range contactMarkers {
 		if strings.Contains(lower, marker) {

@@ -52,6 +52,7 @@ const exclude = [
   '.env',
   '.env.local',
   'deploy/production/out',
+  'deploy/production/downloads',
 ];
 
 function run(command, args, options = {}) {

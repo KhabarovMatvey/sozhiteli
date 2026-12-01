@@ -134,6 +134,30 @@ func (e ListAdminTableRowsParamsTable) Valid() bool {
 	}
 }
 
+// Defines values for ReportRoomPhotoJSONBodyReason.
+const (
+	Inappropriate ReportRoomPhotoJSONBodyReason = "inappropriate"
+	Irrelevant    ReportRoomPhotoJSONBodyReason = "irrelevant"
+	Other         ReportRoomPhotoJSONBodyReason = "other"
+	PersonalData  ReportRoomPhotoJSONBodyReason = "personal_data"
+)
+
+// Valid indicates whether the value is a known member of the ReportRoomPhotoJSONBodyReason enum.
+func (e ReportRoomPhotoJSONBodyReason) Valid() bool {
+	switch e {
+	case Inappropriate:
+		return true
+	case Irrelevant:
+		return true
+	case Other:
+		return true
+	case PersonalData:
+		return true
+	default:
+		return false
+	}
+}
+
 // AdminDatabase defines model for AdminDatabase.
 type AdminDatabase struct {
 	Database  string               `json:"database"`
@@ -188,6 +212,13 @@ type AdminUserList struct {
 
 	// Total Число учётных записей, возвращаемых Keycloak с тем же поисковым фильтром
 	Total int64 `json:"total"`
+}
+
+// CandidatePhoto defines model for CandidatePhoto.
+type CandidatePhoto struct {
+	// JpegBase64 Нормализованный JPEG в стандартном Base64 без префикса data URL.
+	JpegBase64 string             `json:"jpeg_base64"`
+	UserId     openapi_types.UUID `json:"user_id"`
 }
 
 // City defines model for City.
@@ -337,6 +368,12 @@ type ProfileInput struct {
 	UtilitiesRub *int32 `json:"utilities_rub,omitempty"`
 }
 
+// ProfilePhoto defines model for ProfilePhoto.
+type ProfilePhoto struct {
+	// JpegBase64 JPEG в стандартном Base64 без префикса data URL. До 384 × 384 пикселей и 45 КиБ после декодирования.
+	JpegBase64 string `json:"jpeg_base64"`
+}
+
 // Question defines model for Question.
 type Question struct {
 	// Code Example: guests
@@ -360,6 +397,34 @@ type Questionnaire struct {
 	Version int32 `json:"version"`
 }
 
+// RoomPhoto defines model for RoomPhoto.
+type RoomPhoto struct {
+	Caption    string             `json:"caption"`
+	Hidden     bool               `json:"hidden"`
+	Id         openapi_types.UUID `json:"id"`
+	JpegBase64 string             `json:"jpeg_base64"`
+}
+
+// RoomPhotoGallery defines model for RoomPhotoGallery.
+type RoomPhotoGallery struct {
+	Items []RoomPhoto `json:"items"`
+}
+
+// RoomPhotoInput defines model for RoomPhotoInput.
+type RoomPhotoInput struct {
+	Caption *string `json:"caption,omitempty"`
+
+	// JpegBase64 JPEG до 640 пикселей по длинной стороне, до 45 КиБ после декодирования.
+	JpegBase64 string `json:"jpeg_base64"`
+}
+
+// RoomPhotoReport defines model for RoomPhotoReport.
+type RoomPhotoReport struct {
+	OwnerId openapi_types.UUID `json:"owner_id"`
+	Photo   RoomPhoto          `json:"photo"`
+	Reasons []string           `json:"reasons"`
+}
+
 // RoommateGender any — пол соседа не важен; same — только сосед того же пола
 type RoommateGender string
 
@@ -379,6 +444,9 @@ type AdminCursor = string
 
 // AdminLimit defines model for AdminLimit.
 type AdminLimit = int32
+
+// PhotoId defines model for PhotoId.
+type PhotoId = openapi_types.UUID
 
 // BadRequest Единый формат ошибки (RFC 9457). Клиент ветвится по полю code.
 type BadRequest = Problem
@@ -404,6 +472,11 @@ type ListAdminProfilesParams struct {
 	Search *string      `form:"search,omitempty" json:"search,omitempty"`
 }
 
+// ModerateRoomPhotoJSONBody defines parameters for ModerateRoomPhoto.
+type ModerateRoomPhotoJSONBody struct {
+	Hide bool `json:"hide"`
+}
+
 // ListAdminTableRowsParams defines parameters for ListAdminTableRows.
 type ListAdminTableRowsParams struct {
 	Limit *AdminLimit `form:"limit,omitempty" json:"limit,omitempty"`
@@ -424,11 +497,39 @@ type ListAdminUsersParams struct {
 	Search *string      `form:"search,omitempty" json:"search,omitempty"`
 }
 
+// LookupProfilePhotosJSONBody defines parameters for LookupProfilePhotos.
+type LookupProfilePhotosJSONBody struct {
+	UserIds []openapi_types.UUID `json:"user_ids"`
+}
+
+// ReportRoomPhotoJSONBody defines parameters for ReportRoomPhoto.
+type ReportRoomPhotoJSONBody struct {
+	Reason ReportRoomPhotoJSONBodyReason `json:"reason"`
+}
+
+// ReportRoomPhotoJSONBodyReason defines parameters for ReportRoomPhoto.
+type ReportRoomPhotoJSONBodyReason string
+
+// ModerateRoomPhotoJSONRequestBody defines body for ModerateRoomPhoto for application/json ContentType.
+type ModerateRoomPhotoJSONRequestBody ModerateRoomPhotoJSONBody
+
 // PutAdminProfileJSONRequestBody defines body for PutAdminProfile for application/json ContentType.
 type PutAdminProfileJSONRequestBody = ProfileInput
 
 // PutMyProfileJSONRequestBody defines body for PutMyProfile for application/json ContentType.
 type PutMyProfileJSONRequestBody = ProfileInput
+
+// PutMyProfilePhotoJSONRequestBody defines body for PutMyProfilePhoto for application/json ContentType.
+type PutMyProfilePhotoJSONRequestBody = ProfilePhoto
+
+// AddRoomPhotoJSONRequestBody defines body for AddRoomPhoto for application/json ContentType.
+type AddRoomPhotoJSONRequestBody = RoomPhotoInput
+
+// LookupProfilePhotosJSONRequestBody defines body for LookupProfilePhotos for application/json ContentType.
+type LookupProfilePhotosJSONRequestBody LookupProfilePhotosJSONBody
+
+// ReportRoomPhotoJSONRequestBody defines body for ReportRoomPhoto for application/json ContentType.
+type ReportRoomPhotoJSONRequestBody ReportRoomPhotoJSONBody
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -438,6 +539,12 @@ type ServerInterface interface {
 	// ListAdminProfiles Все анкеты пользователей
 	// (GET /v1/admin/profiles)
 	ListAdminProfiles(w http.ResponseWriter, r *http.Request, params ListAdminProfilesParams)
+	// ListRoomPhotoReports Фото с открытыми жалобами
+	// (GET /v1/admin/room-photo-reports)
+	ListRoomPhotoReports(w http.ResponseWriter, r *http.Request)
+	// ModerateRoomPhoto Закрыть жалобы и при необходимости скрыть снимок
+	// (PUT /v1/admin/room-photo-reports/{photo_id})
+	ModerateRoomPhoto(w http.ResponseWriter, r *http.Request, photoId PhotoId)
 	// ListAdminTableRows Строки разрешённой таблицы Profile
 	// (GET /v1/admin/tables/{table})
 	ListAdminTableRows(w http.ResponseWriter, r *http.Request, table ListAdminTableRowsParamsTable, params ListAdminTableRowsParams)
@@ -462,9 +569,36 @@ type ServerInterface interface {
 	// PutMyProfile Создать или полностью заменить анкету текущего пользователя
 	// (PUT /v1/me/profile)
 	PutMyProfile(w http.ResponseWriter, r *http.Request)
+	// DeleteMyProfilePhoto Удалить фото текущего пользователя
+	// (DELETE /v1/me/profile/photo)
+	DeleteMyProfilePhoto(w http.ResponseWriter, r *http.Request)
+	// GetMyProfilePhoto Фото текущего пользователя
+	// (GET /v1/me/profile/photo)
+	GetMyProfilePhoto(w http.ResponseWriter, r *http.Request)
+	// PutMyProfilePhoto Загрузить или заменить фото профиля
+	// (PUT /v1/me/profile/photo)
+	PutMyProfilePhoto(w http.ResponseWriter, r *http.Request)
+	// ListMyRoomPhotos Моя галерея свободного места
+	// (GET /v1/me/room-photos)
+	ListMyRoomPhotos(w http.ResponseWriter, r *http.Request)
+	// AddRoomPhoto Добавить фото в анкету со свободным местом
+	// (POST /v1/me/room-photos)
+	AddRoomPhoto(w http.ResponseWriter, r *http.Request)
+	// DeleteMyRoomPhoto Удалить своё фото комнаты
+	// (DELETE /v1/me/room-photos/{photo_id})
+	DeleteMyRoomPhoto(w http.ResponseWriter, r *http.Request, photoId PhotoId)
+	// LookupProfilePhotos Получить фотографии участников поиска по идентификаторам
+	// (POST /v1/profile-photos/lookup)
+	LookupProfilePhotos(w http.ResponseWriter, r *http.Request)
 	// GetQuestionnaire Действующая версия анкеты бытовых привычек
 	// (GET /v1/questionnaire)
 	GetQuestionnaire(w http.ResponseWriter, r *http.Request)
+	// ReportRoomPhoto Пожаловаться на конкретный снимок
+	// (POST /v1/room-photos/{photo_id}/reports)
+	ReportRoomPhoto(w http.ResponseWriter, r *http.Request, photoId PhotoId)
+	// ListRoomPhotos Галерея участника с видимой анкетой свободного места
+	// (GET /v1/room-photos/{user_id})
+	ListRoomPhotos(w http.ResponseWriter, r *http.Request, userId openapi_types.UUID)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
@@ -480,6 +614,18 @@ func (_ Unimplemented) GetAdminDatabase(w http.ResponseWriter, r *http.Request) 
 // ListAdminProfiles Все анкеты пользователей
 // (GET /v1/admin/profiles)
 func (_ Unimplemented) ListAdminProfiles(w http.ResponseWriter, r *http.Request, params ListAdminProfilesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListRoomPhotoReports Фото с открытыми жалобами
+// (GET /v1/admin/room-photo-reports)
+func (_ Unimplemented) ListRoomPhotoReports(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ModerateRoomPhoto Закрыть жалобы и при необходимости скрыть снимок
+// (PUT /v1/admin/room-photo-reports/{photo_id})
+func (_ Unimplemented) ModerateRoomPhoto(w http.ResponseWriter, r *http.Request, photoId PhotoId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -531,9 +677,63 @@ func (_ Unimplemented) PutMyProfile(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// DeleteMyProfilePhoto Удалить фото текущего пользователя
+// (DELETE /v1/me/profile/photo)
+func (_ Unimplemented) DeleteMyProfilePhoto(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetMyProfilePhoto Фото текущего пользователя
+// (GET /v1/me/profile/photo)
+func (_ Unimplemented) GetMyProfilePhoto(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PutMyProfilePhoto Загрузить или заменить фото профиля
+// (PUT /v1/me/profile/photo)
+func (_ Unimplemented) PutMyProfilePhoto(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListMyRoomPhotos Моя галерея свободного места
+// (GET /v1/me/room-photos)
+func (_ Unimplemented) ListMyRoomPhotos(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AddRoomPhoto Добавить фото в анкету со свободным местом
+// (POST /v1/me/room-photos)
+func (_ Unimplemented) AddRoomPhoto(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteMyRoomPhoto Удалить своё фото комнаты
+// (DELETE /v1/me/room-photos/{photo_id})
+func (_ Unimplemented) DeleteMyRoomPhoto(w http.ResponseWriter, r *http.Request, photoId PhotoId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// LookupProfilePhotos Получить фотографии участников поиска по идентификаторам
+// (POST /v1/profile-photos/lookup)
+func (_ Unimplemented) LookupProfilePhotos(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // GetQuestionnaire Действующая версия анкеты бытовых привычек
 // (GET /v1/questionnaire)
 func (_ Unimplemented) GetQuestionnaire(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ReportRoomPhoto Пожаловаться на конкретный снимок
+// (POST /v1/room-photos/{photo_id}/reports)
+func (_ Unimplemented) ReportRoomPhoto(w http.ResponseWriter, r *http.Request, photoId PhotoId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListRoomPhotos Галерея участника с видимой анкетой свободного места
+// (GET /v1/room-photos/{user_id})
+func (_ Unimplemented) ListRoomPhotos(w http.ResponseWriter, r *http.Request, userId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -610,6 +810,46 @@ func (siw *ServerInterfaceWrapper) ListAdminProfiles(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListAdminProfiles(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListRoomPhotoReports operation middleware
+func (siw *ServerInterfaceWrapper) ListRoomPhotoReports(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRoomPhotoReports(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ModerateRoomPhoto operation middleware
+func (siw *ServerInterfaceWrapper) ModerateRoomPhoto(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "photo_id" -------------
+	var photoId PhotoId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "photo_id", chi.URLParam(r, "photo_id"), &photoId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "photo_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ModerateRoomPhoto(w, r, photoId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -853,11 +1093,173 @@ func (siw *ServerInterfaceWrapper) PutMyProfile(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// DeleteMyProfilePhoto operation middleware
+func (siw *ServerInterfaceWrapper) DeleteMyProfilePhoto(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteMyProfilePhoto(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMyProfilePhoto operation middleware
+func (siw *ServerInterfaceWrapper) GetMyProfilePhoto(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyProfilePhoto(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutMyProfilePhoto operation middleware
+func (siw *ServerInterfaceWrapper) PutMyProfilePhoto(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutMyProfilePhoto(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyRoomPhotos operation middleware
+func (siw *ServerInterfaceWrapper) ListMyRoomPhotos(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyRoomPhotos(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddRoomPhoto operation middleware
+func (siw *ServerInterfaceWrapper) AddRoomPhoto(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddRoomPhoto(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteMyRoomPhoto operation middleware
+func (siw *ServerInterfaceWrapper) DeleteMyRoomPhoto(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "photo_id" -------------
+	var photoId PhotoId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "photo_id", chi.URLParam(r, "photo_id"), &photoId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "photo_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteMyRoomPhoto(w, r, photoId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// LookupProfilePhotos operation middleware
+func (siw *ServerInterfaceWrapper) LookupProfilePhotos(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.LookupProfilePhotos(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetQuestionnaire operation middleware
 func (siw *ServerInterfaceWrapper) GetQuestionnaire(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetQuestionnaire(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReportRoomPhoto operation middleware
+func (siw *ServerInterfaceWrapper) ReportRoomPhoto(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "photo_id" -------------
+	var photoId PhotoId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "photo_id", chi.URLParam(r, "photo_id"), &photoId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "photo_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReportRoomPhoto(w, r, photoId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListRoomPhotos operation middleware
+func (siw *ServerInterfaceWrapper) ListRoomPhotos(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user_id" -------------
+	var userId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", chi.URLParam(r, "user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRoomPhotos(w, r, userId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -981,6 +1383,27 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	}
 
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/v1/me/room-photos", wrapper.ListMyRoomPhotos)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/v1/me/room-photos", wrapper.AddRoomPhoto)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/v1/me/room-photos/{photo_id}", wrapper.DeleteMyRoomPhoto)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/v1/room-photos/{user_id}", wrapper.ListRoomPhotos)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/v1/room-photos/{photo_id}/reports", wrapper.ReportRoomPhoto)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/v1/admin/room-photo-reports", wrapper.ListRoomPhotoReports)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/v1/admin/room-photo-reports/{photo_id}", wrapper.ModerateRoomPhoto)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/v1/admin/users", wrapper.ListAdminUsers)
 	})
 	r.Group(func(r chi.Router) {
@@ -1012,6 +1435,18 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/v1/me/profile", wrapper.PutMyProfile)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/v1/me/profile/photo", wrapper.DeleteMyProfilePhoto)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/v1/me/profile/photo", wrapper.GetMyProfilePhoto)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/v1/me/profile/photo", wrapper.PutMyProfilePhoto)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/v1/profile-photos/lookup", wrapper.LookupProfilePhotos)
 	})
 
 	return r
@@ -1173,6 +1608,112 @@ type ListAdminProfilesdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ListAdminProfilesdefaultApplicationProblemPlusJSONResponse) VisitListAdminProfilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRoomPhotoReportsRequestObject struct {
+}
+
+type ListRoomPhotoReportsResponseObject interface {
+	VisitListRoomPhotoReportsResponse(w http.ResponseWriter) error
+}
+
+type ListRoomPhotoReports200JSONResponse struct {
+	Items []RoomPhotoReport `json:"items"`
+}
+
+func (response ListRoomPhotoReports200JSONResponse) VisitListRoomPhotoReportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRoomPhotoReports403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response ListRoomPhotoReports403ApplicationProblemPlusJSONResponse) VisitListRoomPhotoReportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRoomPhotoReportsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListRoomPhotoReportsdefaultApplicationProblemPlusJSONResponse) VisitListRoomPhotoReportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ModerateRoomPhotoRequestObject struct {
+	PhotoId PhotoId `json:"photo_id"`
+	Body    *ModerateRoomPhotoJSONRequestBody
+}
+
+type ModerateRoomPhotoResponseObject interface {
+	VisitModerateRoomPhotoResponse(w http.ResponseWriter) error
+}
+
+type ModerateRoomPhoto204Response struct {
+}
+
+func (response ModerateRoomPhoto204Response) VisitModerateRoomPhotoResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ModerateRoomPhoto403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response ModerateRoomPhoto403ApplicationProblemPlusJSONResponse) VisitModerateRoomPhotoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ModerateRoomPhotodefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ModerateRoomPhotodefaultApplicationProblemPlusJSONResponse) VisitModerateRoomPhotoResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -1898,6 +2439,452 @@ func (response PutMyProfiledefaultApplicationProblemPlusJSONResponse) VisitPutMy
 	return err
 }
 
+type DeleteMyProfilePhotoRequestObject struct {
+}
+
+type DeleteMyProfilePhotoResponseObject interface {
+	VisitDeleteMyProfilePhotoResponse(w http.ResponseWriter) error
+}
+
+type DeleteMyProfilePhoto204Response struct {
+}
+
+func (response DeleteMyProfilePhoto204Response) VisitDeleteMyProfilePhotoResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteMyProfilePhoto401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteMyProfilePhoto401ApplicationProblemPlusJSONResponse) VisitDeleteMyProfilePhotoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMyProfilePhotodefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteMyProfilePhotodefaultApplicationProblemPlusJSONResponse) VisitDeleteMyProfilePhotoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyProfilePhotoRequestObject struct {
+}
+
+type GetMyProfilePhotoResponseObject interface {
+	VisitGetMyProfilePhotoResponse(w http.ResponseWriter) error
+}
+
+type GetMyProfilePhoto200JSONResponse ProfilePhoto
+
+func (response GetMyProfilePhoto200JSONResponse) VisitGetMyProfilePhotoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyProfilePhoto401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetMyProfilePhoto401ApplicationProblemPlusJSONResponse) VisitGetMyProfilePhotoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyProfilePhoto404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetMyProfilePhoto404ApplicationProblemPlusJSONResponse) VisitGetMyProfilePhotoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyProfilePhotodefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetMyProfilePhotodefaultApplicationProblemPlusJSONResponse) VisitGetMyProfilePhotoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyProfilePhotoRequestObject struct {
+	Body *PutMyProfilePhotoJSONRequestBody
+}
+
+type PutMyProfilePhotoResponseObject interface {
+	VisitPutMyProfilePhotoResponse(w http.ResponseWriter) error
+}
+
+type PutMyProfilePhoto200JSONResponse ProfilePhoto
+
+func (response PutMyProfilePhoto200JSONResponse) VisitPutMyProfilePhotoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyProfilePhoto400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response PutMyProfilePhoto400ApplicationProblemPlusJSONResponse) VisitPutMyProfilePhotoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyProfilePhoto401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response PutMyProfilePhoto401ApplicationProblemPlusJSONResponse) VisitPutMyProfilePhotoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyProfilePhoto404ApplicationProblemPlusJSONResponse Problem
+
+func (response PutMyProfilePhoto404ApplicationProblemPlusJSONResponse) VisitPutMyProfilePhotoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyProfilePhoto422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableEntityApplicationProblemPlusJSONResponse
+}
+
+func (response PutMyProfilePhoto422ApplicationProblemPlusJSONResponse) VisitPutMyProfilePhotoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyProfilePhotodefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response PutMyProfilePhotodefaultApplicationProblemPlusJSONResponse) VisitPutMyProfilePhotoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyRoomPhotosRequestObject struct {
+}
+
+type ListMyRoomPhotosResponseObject interface {
+	VisitListMyRoomPhotosResponse(w http.ResponseWriter) error
+}
+
+type ListMyRoomPhotos200JSONResponse RoomPhotoGallery
+
+func (response ListMyRoomPhotos200JSONResponse) VisitListMyRoomPhotosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyRoomPhotos401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListMyRoomPhotos401ApplicationProblemPlusJSONResponse) VisitListMyRoomPhotosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyRoomPhotosdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListMyRoomPhotosdefaultApplicationProblemPlusJSONResponse) VisitListMyRoomPhotosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRoomPhotoRequestObject struct {
+	Body *AddRoomPhotoJSONRequestBody
+}
+
+type AddRoomPhotoResponseObject interface {
+	VisitAddRoomPhotoResponse(w http.ResponseWriter) error
+}
+
+type AddRoomPhoto201JSONResponse RoomPhoto
+
+func (response AddRoomPhoto201JSONResponse) VisitAddRoomPhotoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRoomPhoto409ApplicationProblemPlusJSONResponse Problem
+
+func (response AddRoomPhoto409ApplicationProblemPlusJSONResponse) VisitAddRoomPhotoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRoomPhotodefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AddRoomPhotodefaultApplicationProblemPlusJSONResponse) VisitAddRoomPhotoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMyRoomPhotoRequestObject struct {
+	PhotoId PhotoId `json:"photo_id"`
+}
+
+type DeleteMyRoomPhotoResponseObject interface {
+	VisitDeleteMyRoomPhotoResponse(w http.ResponseWriter) error
+}
+
+type DeleteMyRoomPhoto204Response struct {
+}
+
+func (response DeleteMyRoomPhoto204Response) VisitDeleteMyRoomPhotoResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteMyRoomPhoto401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteMyRoomPhoto401ApplicationProblemPlusJSONResponse) VisitDeleteMyRoomPhotoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMyRoomPhotodefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteMyRoomPhotodefaultApplicationProblemPlusJSONResponse) VisitDeleteMyRoomPhotoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookupProfilePhotosRequestObject struct {
+	Body *LookupProfilePhotosJSONRequestBody
+}
+
+type LookupProfilePhotosResponseObject interface {
+	VisitLookupProfilePhotosResponse(w http.ResponseWriter) error
+}
+
+type LookupProfilePhotos200JSONResponse struct {
+	Items []CandidatePhoto `json:"items"`
+}
+
+func (response LookupProfilePhotos200JSONResponse) VisitLookupProfilePhotosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookupProfilePhotos400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response LookupProfilePhotos400ApplicationProblemPlusJSONResponse) VisitLookupProfilePhotosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookupProfilePhotos401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response LookupProfilePhotos401ApplicationProblemPlusJSONResponse) VisitLookupProfilePhotosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookupProfilePhotosdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response LookupProfilePhotosdefaultApplicationProblemPlusJSONResponse) VisitLookupProfilePhotosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetQuestionnaireRequestObject struct {
 }
 
@@ -1952,6 +2939,111 @@ func (response GetQuestionnairedefaultApplicationProblemPlusJSONResponse) VisitG
 	return err
 }
 
+type ReportRoomPhotoRequestObject struct {
+	PhotoId PhotoId `json:"photo_id"`
+	Body    *ReportRoomPhotoJSONRequestBody
+}
+
+type ReportRoomPhotoResponseObject interface {
+	VisitReportRoomPhotoResponse(w http.ResponseWriter) error
+}
+
+type ReportRoomPhoto204Response struct {
+}
+
+func (response ReportRoomPhoto204Response) VisitReportRoomPhotoResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ReportRoomPhoto400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ReportRoomPhoto400ApplicationProblemPlusJSONResponse) VisitReportRoomPhotoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReportRoomPhotodefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ReportRoomPhotodefaultApplicationProblemPlusJSONResponse) VisitReportRoomPhotoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRoomPhotosRequestObject struct {
+	UserId openapi_types.UUID `json:"user_id"`
+}
+
+type ListRoomPhotosResponseObject interface {
+	VisitListRoomPhotosResponse(w http.ResponseWriter) error
+}
+
+type ListRoomPhotos200JSONResponse RoomPhotoGallery
+
+func (response ListRoomPhotos200JSONResponse) VisitListRoomPhotosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRoomPhotos401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListRoomPhotos401ApplicationProblemPlusJSONResponse) VisitListRoomPhotosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRoomPhotosdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListRoomPhotosdefaultApplicationProblemPlusJSONResponse) VisitListRoomPhotosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// GetAdminDatabase Размер базы Profile и число строк в разрешённых таблицах
@@ -1960,6 +3052,12 @@ type StrictServerInterface interface {
 	// ListAdminProfiles Все анкеты пользователей
 	// (GET /v1/admin/profiles)
 	ListAdminProfiles(ctx context.Context, request ListAdminProfilesRequestObject) (ListAdminProfilesResponseObject, error)
+	// ListRoomPhotoReports Фото с открытыми жалобами
+	// (GET /v1/admin/room-photo-reports)
+	ListRoomPhotoReports(ctx context.Context, request ListRoomPhotoReportsRequestObject) (ListRoomPhotoReportsResponseObject, error)
+	// ModerateRoomPhoto Закрыть жалобы и при необходимости скрыть снимок
+	// (PUT /v1/admin/room-photo-reports/{photo_id})
+	ModerateRoomPhoto(ctx context.Context, request ModerateRoomPhotoRequestObject) (ModerateRoomPhotoResponseObject, error)
 	// ListAdminTableRows Строки разрешённой таблицы Profile
 	// (GET /v1/admin/tables/{table})
 	ListAdminTableRows(ctx context.Context, request ListAdminTableRowsRequestObject) (ListAdminTableRowsResponseObject, error)
@@ -1984,9 +3082,36 @@ type StrictServerInterface interface {
 	// PutMyProfile Создать или полностью заменить анкету текущего пользователя
 	// (PUT /v1/me/profile)
 	PutMyProfile(ctx context.Context, request PutMyProfileRequestObject) (PutMyProfileResponseObject, error)
+	// DeleteMyProfilePhoto Удалить фото текущего пользователя
+	// (DELETE /v1/me/profile/photo)
+	DeleteMyProfilePhoto(ctx context.Context, request DeleteMyProfilePhotoRequestObject) (DeleteMyProfilePhotoResponseObject, error)
+	// GetMyProfilePhoto Фото текущего пользователя
+	// (GET /v1/me/profile/photo)
+	GetMyProfilePhoto(ctx context.Context, request GetMyProfilePhotoRequestObject) (GetMyProfilePhotoResponseObject, error)
+	// PutMyProfilePhoto Загрузить или заменить фото профиля
+	// (PUT /v1/me/profile/photo)
+	PutMyProfilePhoto(ctx context.Context, request PutMyProfilePhotoRequestObject) (PutMyProfilePhotoResponseObject, error)
+	// ListMyRoomPhotos Моя галерея свободного места
+	// (GET /v1/me/room-photos)
+	ListMyRoomPhotos(ctx context.Context, request ListMyRoomPhotosRequestObject) (ListMyRoomPhotosResponseObject, error)
+	// AddRoomPhoto Добавить фото в анкету со свободным местом
+	// (POST /v1/me/room-photos)
+	AddRoomPhoto(ctx context.Context, request AddRoomPhotoRequestObject) (AddRoomPhotoResponseObject, error)
+	// DeleteMyRoomPhoto Удалить своё фото комнаты
+	// (DELETE /v1/me/room-photos/{photo_id})
+	DeleteMyRoomPhoto(ctx context.Context, request DeleteMyRoomPhotoRequestObject) (DeleteMyRoomPhotoResponseObject, error)
+	// LookupProfilePhotos Получить фотографии участников поиска по идентификаторам
+	// (POST /v1/profile-photos/lookup)
+	LookupProfilePhotos(ctx context.Context, request LookupProfilePhotosRequestObject) (LookupProfilePhotosResponseObject, error)
 	// GetQuestionnaire Действующая версия анкеты бытовых привычек
 	// (GET /v1/questionnaire)
 	GetQuestionnaire(ctx context.Context, request GetQuestionnaireRequestObject) (GetQuestionnaireResponseObject, error)
+	// ReportRoomPhoto Пожаловаться на конкретный снимок
+	// (POST /v1/room-photos/{photo_id}/reports)
+	ReportRoomPhoto(ctx context.Context, request ReportRoomPhotoRequestObject) (ReportRoomPhotoResponseObject, error)
+	// ListRoomPhotos Галерея участника с видимой анкетой свободного места
+	// (GET /v1/room-photos/{user_id})
+	ListRoomPhotos(ctx context.Context, request ListRoomPhotosRequestObject) (ListRoomPhotosResponseObject, error)
 }
 
 type StrictHandlerFunc func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error)
@@ -2071,6 +3196,63 @@ func (sh *strictHandler) ListAdminProfiles(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListAdminProfilesResponseObject); ok {
 		if err := validResponse.VisitListAdminProfilesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRoomPhotoReports operation middleware
+func (sh *strictHandler) ListRoomPhotoReports(w http.ResponseWriter, r *http.Request) {
+	var request ListRoomPhotoReportsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListRoomPhotoReports(ctx, request.(ListRoomPhotoReportsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRoomPhotoReports")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRoomPhotoReportsResponseObject); ok {
+		if err := validResponse.VisitListRoomPhotoReportsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ModerateRoomPhoto operation middleware
+func (sh *strictHandler) ModerateRoomPhoto(w http.ResponseWriter, r *http.Request, photoId PhotoId) {
+	var request ModerateRoomPhotoRequestObject
+
+	request.PhotoId = photoId
+
+	var body ModerateRoomPhotoJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ModerateRoomPhoto(ctx, request.(ModerateRoomPhotoRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ModerateRoomPhoto")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ModerateRoomPhotoResponseObject); ok {
+		if err := validResponse.VisitModerateRoomPhotoResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -2295,6 +3477,197 @@ func (sh *strictHandler) PutMyProfile(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// DeleteMyProfilePhoto operation middleware
+func (sh *strictHandler) DeleteMyProfilePhoto(w http.ResponseWriter, r *http.Request) {
+	var request DeleteMyProfilePhotoRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteMyProfilePhoto(ctx, request.(DeleteMyProfilePhotoRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteMyProfilePhoto")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteMyProfilePhotoResponseObject); ok {
+		if err := validResponse.VisitDeleteMyProfilePhotoResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMyProfilePhoto operation middleware
+func (sh *strictHandler) GetMyProfilePhoto(w http.ResponseWriter, r *http.Request) {
+	var request GetMyProfilePhotoRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetMyProfilePhoto(ctx, request.(GetMyProfilePhotoRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyProfilePhoto")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyProfilePhotoResponseObject); ok {
+		if err := validResponse.VisitGetMyProfilePhotoResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutMyProfilePhoto operation middleware
+func (sh *strictHandler) PutMyProfilePhoto(w http.ResponseWriter, r *http.Request) {
+	var request PutMyProfilePhotoRequestObject
+
+	var body PutMyProfilePhotoJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutMyProfilePhoto(ctx, request.(PutMyProfilePhotoRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutMyProfilePhoto")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutMyProfilePhotoResponseObject); ok {
+		if err := validResponse.VisitPutMyProfilePhotoResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMyRoomPhotos operation middleware
+func (sh *strictHandler) ListMyRoomPhotos(w http.ResponseWriter, r *http.Request) {
+	var request ListMyRoomPhotosRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListMyRoomPhotos(ctx, request.(ListMyRoomPhotosRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMyRoomPhotos")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMyRoomPhotosResponseObject); ok {
+		if err := validResponse.VisitListMyRoomPhotosResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddRoomPhoto operation middleware
+func (sh *strictHandler) AddRoomPhoto(w http.ResponseWriter, r *http.Request) {
+	var request AddRoomPhotoRequestObject
+
+	var body AddRoomPhotoJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AddRoomPhoto(ctx, request.(AddRoomPhotoRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddRoomPhoto")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddRoomPhotoResponseObject); ok {
+		if err := validResponse.VisitAddRoomPhotoResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteMyRoomPhoto operation middleware
+func (sh *strictHandler) DeleteMyRoomPhoto(w http.ResponseWriter, r *http.Request, photoId PhotoId) {
+	var request DeleteMyRoomPhotoRequestObject
+
+	request.PhotoId = photoId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteMyRoomPhoto(ctx, request.(DeleteMyRoomPhotoRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteMyRoomPhoto")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteMyRoomPhotoResponseObject); ok {
+		if err := validResponse.VisitDeleteMyRoomPhotoResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// LookupProfilePhotos operation middleware
+func (sh *strictHandler) LookupProfilePhotos(w http.ResponseWriter, r *http.Request) {
+	var request LookupProfilePhotosRequestObject
+
+	var body LookupProfilePhotosJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.LookupProfilePhotos(ctx, request.(LookupProfilePhotosRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "LookupProfilePhotos")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(LookupProfilePhotosResponseObject); ok {
+		if err := validResponse.VisitLookupProfilePhotosResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetQuestionnaire operation middleware
 func (sh *strictHandler) GetQuestionnaire(w http.ResponseWriter, r *http.Request) {
 	var request GetQuestionnaireRequestObject
@@ -2319,99 +3692,181 @@ func (sh *strictHandler) GetQuestionnaire(w http.ResponseWriter, r *http.Request
 	}
 }
 
+// ReportRoomPhoto operation middleware
+func (sh *strictHandler) ReportRoomPhoto(w http.ResponseWriter, r *http.Request, photoId PhotoId) {
+	var request ReportRoomPhotoRequestObject
+
+	request.PhotoId = photoId
+
+	var body ReportRoomPhotoJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ReportRoomPhoto(ctx, request.(ReportRoomPhotoRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReportRoomPhoto")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReportRoomPhotoResponseObject); ok {
+		if err := validResponse.VisitReportRoomPhotoResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRoomPhotos operation middleware
+func (sh *strictHandler) ListRoomPhotos(w http.ResponseWriter, r *http.Request, userId openapi_types.UUID) {
+	var request ListRoomPhotosRequestObject
+
+	request.UserId = userId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListRoomPhotos(ctx, request.(ListRoomPhotosRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRoomPhotos")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRoomPhotosResponseObject); ok {
+		if err := validResponse.VisitListRoomPhotosResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // Base64 encoded, compressed with deflate, json marshaled OpenAPI spec.
 // Stored as a slice of fixed-width chunks rather than one concatenated
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"op+9W73/GwA=",
+	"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",
+	"Nv5/AA==",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

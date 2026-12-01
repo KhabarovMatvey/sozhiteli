@@ -1,10 +1,15 @@
 'use client';
 
+import { useUnreadNotifications } from '@sozhiteli/api-client/activity';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 import { useAuth } from '@/lib/auth';
+import { useApi } from '@/lib/api';
 import { useIncomingCount } from '@/lib/incoming';
+import { usePageVisible } from '@/lib/visibility';
+import { disableWebPush } from '@/lib/web-push';
+import { DesignSwitch } from './design-switch';
 
 export function Logo() {
   return (
@@ -27,16 +32,22 @@ export function Logo() {
   );
 }
 
-export function Header() {
+export function Header({ design }: { design: 'classic' | 'modern' }) {
   const auth = useAuth();
   const pathname = usePathname();
   const incoming = useIncomingCount();
+  const api = useApi();
+  const visible = usePageVisible();
+  const unread = useUnreadNotifications(api.interaction, visible && auth.status === 'authenticated');
 
   const sections = [
     { href: '/candidates', label: 'Кандидаты' },
     { href: '/requests', label: 'Запросы', count: incoming },
+    { href: '/chats', label: 'Чаты' },
+    { href: '/notifications', label: 'Уведомления', count: unread },
     { href: '/profile', label: 'Моя анкета' },
     { href: '/contact', label: 'Контакт' },
+    { href: '/settings', label: 'Настройки' },
     ...(auth.isAdmin ? [{ href: '/admin', label: 'Администрирование' }] : []),
   ];
 
@@ -62,7 +73,15 @@ export function Header() {
                 </Link>
               ))}
             </nav>
-            <button type="button" className="btn btn-ghost" onClick={() => void auth.signOut()}>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => {
+                void disableWebPush(api.interaction)
+                  .catch(() => {})
+                  .then(auth.signOut);
+              }}
+            >
               Выйти
             </button>
           </>
@@ -76,6 +95,7 @@ export function Header() {
             )}
           </>
         )}
+        <DesignSwitch initial={design} />
       </div>
     </header>
   );

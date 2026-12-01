@@ -31,6 +31,7 @@ export function proxy(request: NextRequest) {
     `style-src 'self' ${isDev ? "'unsafe-inline'" : `'nonce-${nonce}'`}`,
     "img-src 'self' data:",
     "font-src 'self'",
+    "worker-src 'self'",
     // Браузер обращается только к API и к провайдеру входа (обмен кода на токены).
     `connect-src 'self' ${api} ${identity}`,
     `frame-src ${identity}`,

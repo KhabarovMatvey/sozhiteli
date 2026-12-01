@@ -18,6 +18,8 @@ import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
 import { Avatar } from '@/components/avatar';
+import { RoomGallery } from '@/components/room-gallery';
+import { useProfilePhotos } from '@sozhiteli/api-client/profile-photo';
 import { CandidateSpecs, MatchChip, candidateTitle } from '@/components/candidate-summary';
 import { RequireAuth } from '@/components/require-auth';
 import { SafetyActions } from '@/components/safety-actions';
@@ -63,15 +65,23 @@ function Mark({ result }: { result: Habit['result'] }) {
 }
 
 /** Состояние обмена контактами и кнопка запроса - правая панель. */
-function ContactPanel({ detail }: { detail: Detail }) {
+function ContactPanel({
+  detail,
+  blocked,
+  canBlock,
+  onBlockedChange,
+}: {
+  detail: Detail;
+  blocked: boolean;
+  canBlock: boolean;
+  onBlockedChange: (blocked: boolean) => void;
+}) {
   const api = useApi();
   const userId = detail.card.user_id;
   const [request, setRequest] = useState<ContactRequest | null | undefined>(undefined);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [sending, setSending] = useState(false);
-  const blocks = useBlocks();
   const favorites = useFavorites();
-  const [blockedOverride, setBlockedOverride] = useState<boolean | null>(null);
   const saved = favorites.ids?.has(userId) ?? false;
 
   async function toggleFavorite() {
@@ -82,7 +92,6 @@ function ContactPanel({ detail }: { detail: Detail }) {
     if (error) setProblem(error);
     else await favorites.reload();
   }
-  const blocked = blockedOverride ?? blocks.ids?.has(userId) ?? false;
 
   useEffect(() => {
     let cancelled = false;
@@ -96,12 +105,15 @@ function ContactPanel({ detail }: { detail: Detail }) {
       if (cancelled) return;
       const failed = results.find((r) => !r.data);
       if (failed) setProblem(failed.error ?? null);
-      else setRequest(results.flatMap((r) => r.data?.items ?? [])[0] ?? null);
+      else
+        setRequest(
+          results.flatMap((r) => r.data?.items ?? []).find((item) => item.status !== 'cancelled') ?? null,
+        );
     });
     return () => {
       cancelled = true;
     };
-  }, [api, userId, blockedOverride]);
+  }, [api, userId, blocked]);
 
   async function send() {
     setSending(true);
@@ -141,6 +153,11 @@ function ContactPanel({ detail }: { detail: Detail }) {
           <a className="contact-link" href={contactUrl(contact)} target="_blank" rel="noopener noreferrer">
             {contactLabel(contact)}
           </a>
+          {request && (
+            <Link className="btn btn-accent btn-block" href={`/requests/${request.id}/chat`}>
+              Открыть чат
+            </Link>
+          )}
         </>
       )}
       {!blocked && request?.status === 'pending' && request.direction === 'outgoing' && (
@@ -176,7 +193,7 @@ function ContactPanel({ detail }: { detail: Detail }) {
           {problem.code === 'contact_required' && <Link href="/contact">Указать контакт →</Link>}
         </div>
       )}
-      {blocks.ids && <SafetyActions userId={userId} blocked={blocked} onBlockedChange={setBlockedOverride} />}
+      {canBlock && <SafetyActions userId={userId} blocked={blocked} onBlockedChange={onBlockedChange} />}
     </aside>
   );
 }
@@ -187,6 +204,13 @@ function CandidateScreen({ userId }: { userId: string }) {
   const cities = useCities();
   const [detail, setDetail] = useState<Detail | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
+  const blocks = useBlocks();
+  const [blockedOverride, setBlockedOverride] = useState<boolean | null>(null);
+  const blocked = blockedOverride ?? blocks.ids?.has(userId) ?? false;
+  const photos = useProfilePhotos(
+    api.profile,
+    blocks.ids && !blocked && detail?.card.search_status === 'searching' ? [userId] : [],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -215,13 +239,14 @@ function CandidateScreen({ userId }: { userId: string }) {
     <div className="layout-detail">
       <div>
         <div className="page-head page-head-person">
-          <Avatar id={detail.card.user_id} name={detail.card.display_name} size="l" />
+          <Avatar id={detail.card.user_id} name={detail.card.display_name} size="l" photo={photos[userId]} />
           <div>
             <h1>{candidateTitle(detail.card)}</h1>
             <p className="muted">{detail.card.occupation}</p>
           </div>
         </div>
 
+        {blocks.ids && !blocked && detail.card.scenario === 'room_offer' && <RoomGallery owner={userId} />}
         <section className="panel">
           <h2 className="panel-title">Характеристики</h2>
           <CandidateSpecs card={detail.card} cities={cities.data} />
@@ -293,7 +318,12 @@ function CandidateScreen({ userId }: { userId: string }) {
           </div>
         </section>
       </div>
-      <ContactPanel detail={detail} />
+      <ContactPanel
+        detail={detail}
+        blocked={blocked}
+        canBlock={Boolean(blocks.ids)}
+        onBlockedChange={setBlockedOverride}
+      />
     </div>
   );
 }

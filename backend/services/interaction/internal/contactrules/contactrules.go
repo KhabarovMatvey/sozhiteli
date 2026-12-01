@@ -5,7 +5,10 @@
 // a different person.
 package contactrules
 
-import "regexp"
+import (
+	"regexp"
+	"strings"
+)
 
 // CodeInvalidFormat is the field error code for a malformed contact value.
 const CodeInvalidFormat = "invalid_format"
@@ -21,4 +24,21 @@ var formats = map[string]*regexp.Regexp{
 func Valid(kind, value string) bool {
 	re, ok := formats[kind]
 	return ok && re.MatchString(value)
+}
+
+var (
+	contactMarkers  = []string{"@", "http", "www.", "t.me", "vk.com", "wa.me"}
+	phoneSeparators = strings.NewReplacer(" ", "", "-", "", "(", "", ")", "")
+	phoneDigits     = regexp.MustCompile(`[0-9]{7,}`)
+)
+
+// ContainsContact recognizes common contact formats in text sent before consent.
+func ContainsContact(text string) bool {
+	text = strings.ToLower(text)
+	for _, marker := range contactMarkers {
+		if strings.Contains(text, marker) {
+			return true
+		}
+	}
+	return phoneDigits.MatchString(phoneSeparators.Replace(text))
 }

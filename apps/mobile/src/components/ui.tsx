@@ -1,9 +1,3 @@
-/**
- * Элементы интерфейса мобильного приложения в том же стиле, что и web
- * (apps/web/src/app/globals.css): светло-серый фон, белые карточки со
- * скруглением 16, синие действия, цветные метки совпадений. Без библиотек
- * компонентов - только React Native.
- */
 import type { MatchingSchemas, Problem } from '@sozhiteli/api-client';
 import {
   avatarTone,
@@ -14,6 +8,7 @@ import {
   matchLabel,
   matchTone,
   problemMessage,
+  profilePhotoUri,
   shortDay,
   formatRub,
   placeCosts,
@@ -21,6 +16,7 @@ import {
 import type { ReactNode } from 'react';
 import {
   ActivityIndicator,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -37,17 +33,18 @@ export function useTheme() {
   const dark = useColorScheme() === 'dark';
   return dark
     ? {
-        background: '#0f0f10',
-        surface: '#1b1c1e',
-        text: '#f2f2f2',
-        muted: '#a0a0a0',
-        line: '#2e2f31',
-        soft: '#25262a',
-        accent: '#4aa8ff',
-        accentSoft: '#0f2a44',
-        accentText: '#ffffff',
-        green: '#2fd47a',
-        greenSoft: '#0f3322',
+        background: '#141c17',
+        surface: '#202c24',
+        text: '#edf3e9',
+        muted: '#aab9ac',
+        line: '#36473b',
+        soft: '#29372d',
+        accent: '#a3ddb7',
+        accentSoft: '#284532',
+        accentText: '#142b1c',
+        green: '#a3ddb7',
+        greenSoft: '#284532',
+        chatBackground: '#18251c',
         warnSoft: '#3a2c10',
         warnText: '#f2c46d',
         ok: '#6fd391',
@@ -55,17 +52,18 @@ export function useTheme() {
         badSoft: '#3b1a18',
       }
     : {
-        background: '#f2f2f2',
+        background: '#f5f6ef',
         surface: '#ffffff',
-        text: '#1a1a1a',
-        muted: '#757575',
-        line: '#e4e4e4',
-        soft: '#f5f5f5',
-        accent: '#0a8cf0',
-        accentSoft: '#e7f3ff',
+        text: '#1c3026',
+        muted: '#526458',
+        line: '#dce5d8',
+        soft: '#edf1e8',
+        accent: '#24664e',
+        accentSoft: '#dfeeda',
         accentText: '#ffffff',
-        green: '#00b956',
-        greenSoft: '#e5f7ed',
+        green: '#24664e',
+        greenSoft: '#e8f1e1',
+        chatBackground: '#e6ede1',
         warnSoft: '#fff5e0',
         warnText: '#8a5a00',
         ok: '#00873f',
@@ -87,6 +85,30 @@ export function Screen({ children }: { children: ReactNode }) {
     >
       {children}
     </ScrollView>
+  );
+}
+
+export function Brand() {
+  const t = useTheme();
+  return (
+    <View style={styles.brand}>
+      <View style={[styles.brandMark, { backgroundColor: t.accent }]}>
+        <Text style={{ color: t.accentText, fontSize: 22, fontWeight: '700' }}>⌂</Text>
+      </View>
+      <Text style={{ color: t.text, fontSize: 20, fontWeight: '900', letterSpacing: -0.5 }}>сожители</Text>
+    </View>
+  );
+}
+
+export function PageTitle({ title, description }: { title: string; description?: string }) {
+  const t = useTheme();
+  return (
+    <View style={styles.pageTitle}>
+      <Text accessibilityRole="header" style={[styles.titleText, { color: t.text }]}>
+        {title}
+      </Text>
+      {description && <T muted>{description}</T>}
+    </View>
   );
 }
 
@@ -140,7 +162,7 @@ export function Panel({
 }) {
   const t = useTheme();
   return (
-    <View style={[styles.panel, { backgroundColor: t.surface }]}>
+    <View style={[styles.panel, { backgroundColor: t.surface, borderColor: t.line }]}>
       {(title || right) && (
         <View style={styles.panelHead}>
           {title && (
@@ -194,7 +216,7 @@ export function Note({
   const content = typeof children === 'string' ? <T>{children}</T> : children;
   if (kind === 'empty') {
     return (
-      <View style={[styles.panel, styles.empty, { backgroundColor: t.surface }]}>
+      <View style={[styles.panel, styles.empty, { backgroundColor: t.surface, borderColor: t.line }]}>
         {icon && <Text style={styles.emptyIcon}>{icon}</Text>}
         {content}
       </View>
@@ -260,11 +282,14 @@ export function Field({
     <View style={styles.field}>
       <T bold>{label}</T>
       <TextInput
+        accessibilityLabel={label}
         placeholderTextColor={t.muted}
         {...input}
         style={[
           styles.input,
-          { color: t.text, backgroundColor: t.soft, borderColor: error ? t.bad : 'transparent' },
+          { color: t.text, backgroundColor: t.surface, borderColor: error ? t.bad : t.line },
+          input.multiline && styles.multiline,
+          input.style,
         ]}
       />
       {hint && (
@@ -384,7 +409,17 @@ export function MatchChip({ card }: { card: Card }) {
 }
 
 /** Аватар без фотографии: инициалы на цветном фоне (цвет как в web). */
-export function Avatar({ id, name, size = 56 }: { id: string; name: string; size?: number }) {
+export function Avatar({
+  id,
+  name,
+  size = 56,
+  photo,
+}: {
+  id: string;
+  name: string;
+  size?: number;
+  photo?: string;
+}) {
   return (
     <View
       style={[
@@ -393,7 +428,11 @@ export function Avatar({ id, name, size = 56 }: { id: string; name: string; size
       ]}
       accessible={false}
     >
-      <Text style={{ color: '#fff', fontSize: size * 0.38, fontWeight: '800' }}>{initials(name)}</Text>
+      {photo ? (
+        <Image source={{ uri: profilePhotoUri(photo) }} style={styles.avatarImage} resizeMode="cover" />
+      ) : (
+        <Text style={{ color: '#fff', fontSize: size * 0.38, fontWeight: '800' }}>{initials(name)}</Text>
+      )}
     </View>
   );
 }
@@ -402,54 +441,59 @@ function cityName(cities: City[] | undefined, id: number): string | undefined {
   return cities?.find((c) => c.id === id)?.name;
 }
 
-/** Плитка кандидата в выдаче — как карточка объявления: обложка слева. */
 export function CandidateTile({
   card,
   cities,
+  photo,
   onPress,
 }: {
   card: Card;
   cities?: City[];
+  photo?: string;
   onPress: () => void;
 }) {
   const t = useTheme();
   const where = [cityName(cities, card.city_id), card.districts].filter(Boolean).join(', ');
+  const costs = placeCosts(card);
+  const offer = card.scenario === 'room_offer';
   return (
     <Pressable
       accessibilityRole="link"
       accessibilityLabel={`${candidateTitle(card)}, ${formatBudget(card.budget_min_rub, card.budget_max_rub)}`}
       onPress={onPress}
-      style={({ pressed }) => [styles.tile, { backgroundColor: t.surface, opacity: pressed ? 0.9 : 1 }]}
+      style={({ pressed }) => [
+        styles.tile,
+        { backgroundColor: t.surface, borderColor: t.line, opacity: pressed ? 0.84 : 1 },
+      ]}
     >
-      <View style={[styles.tileCover, { backgroundColor: toneColors[avatarTone(card.user_id)] }]}>
-        <Text style={styles.tileInitials}>{initials(card.display_name)}</Text>
-      </View>
-      <View style={styles.tileBody}>
-        <T bold size={16} color={t.accent}>
-          {candidateTitle(card)}
+      <View style={styles.tileHead}>
+        <Avatar id={card.user_id} name={card.display_name} size={48} photo={photo} />
+        <View style={styles.tilePerson}>
+          <T bold size={17}>
+            {candidateTitle(card)}
+          </T>
+          <T muted size={13}>
+            {[card.occupation, where].filter(Boolean).join(' · ')}
+          </T>
+        </View>
+        <T size={23} color={t.accent}>
+          ›
         </T>
-        {card.scenario === 'room_offer' && <Chip tone="info">Свободное место в квартире</Chip>}
+      </View>
+      <View style={styles.tileBudget}>
         <Text style={[styles.price, { color: t.text }]}>
           {formatBudget(card.budget_min_rub, card.budget_max_rub)}
         </Text>
-        {placeCosts(card) && (
-          <T muted size={13}>
-            аренда за место + коммунальные {formatRub(placeCosts(card)!.utilities)}
-          </T>
-        )}
-        <T size={13}>{card.occupation}</T>
-        {where ? (
-          <T muted size={13}>
-            {where}
-          </T>
-        ) : null}
         <T muted size={13}>
-          {card.scenario === 'room_offer' ? 'Свободно' : 'Заселение'} {shortDay(card.move_in_from)} —{' '}
-          {shortDay(card.move_in_to)}
+          {costs ? `+ коммунальные ${formatRub(costs.utilities)}` : 'в месяц на человека'}
         </T>
-        <View style={styles.row}>
-          <MatchChip card={card} />
-        </View>
+        <T muted size={13}>
+          {offer ? 'Свободно' : 'Заселение'} {shortDay(card.move_in_from)} — {shortDay(card.move_in_to)}
+        </T>
+      </View>
+      <View style={styles.row}>
+        <Chip tone={offer ? 'mid' : 'good'}>{offer ? 'Есть свободное место' : 'Ищет соседа'}</Chip>
+        <MatchChip card={card} />
       </View>
     </Pressable>
   );
@@ -515,32 +559,35 @@ export function matchText(card: Card): string {
     : `Совпадает привычек: ${matched} из ${compared}`;
 }
 
-const shadow = { boxShadow: '0 4px 16px rgba(0, 0, 0, 0.06)' } as const;
-
 export const styles = StyleSheet.create({
-  screen: { padding: 16, paddingBottom: 48, gap: 12 },
+  screen: { padding: 20, paddingBottom: 28, gap: 16, width: '100%', maxWidth: 640, alignSelf: 'center' },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  brandMark: { width: 32, height: 32, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  pageTitle: { gap: 7 },
+  titleText: { fontSize: 32, lineHeight: 36, fontWeight: '900', letterSpacing: -0.7 },
   heading: { marginTop: 8 },
   center: { padding: 32, alignItems: 'center' },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
-  panel: { borderRadius: 16, padding: 16, gap: 14, ...shadow },
+  panel: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 18, padding: 16, gap: 14 },
   panelHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   box: { borderRadius: 12, padding: 14, gap: 8 },
   empty: { alignItems: 'center', paddingVertical: 28 },
   emptyIcon: { fontSize: 40 },
-  button: { borderRadius: 12, paddingVertical: 14, paddingHorizontal: 18 },
+  button: { borderRadius: 16, paddingVertical: 14, paddingHorizontal: 18 },
   field: { gap: 8 },
   input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16 },
+  multiline: { minHeight: 84, textAlignVertical: 'top' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   choice: { borderWidth: 1, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 14 },
   chip: { borderRadius: 8, paddingVertical: 4, paddingHorizontal: 10, alignSelf: 'flex-start' },
-  avatar: { alignItems: 'center', justifyContent: 'center' },
-  tile: { flexDirection: 'row', borderRadius: 16, overflow: 'hidden', ...shadow },
-  tileCover: { width: 104, alignItems: 'center', justifyContent: 'center' },
-  tileInitials: { color: '#fff', fontSize: 40, fontWeight: '800' },
-  tileBody: { flex: 1, padding: 12, gap: 3 },
-  price: { fontSize: 18, fontWeight: '800' },
+  avatar: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  avatarImage: { width: '100%', height: '100%' },
+  tile: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 18, padding: 14, gap: 10 },
+  tileHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  tilePerson: { flex: 1, gap: 2 },
+  tileBudget: { gap: 2 },
+  price: { fontSize: 20, fontWeight: '800' },
   facts: { gap: 10 },
   factRow: { flexDirection: 'row', gap: 12 },
   factKey: { width: 130 },
-  card: { borderRadius: 16, padding: 16, gap: 10, ...shadow },
 });

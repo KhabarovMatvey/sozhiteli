@@ -7,12 +7,17 @@ FROM candidate
 WHERE user_id = sqlc.arg(user_id);
 
 -- name: ListFeed :many
--- Один запрос на страницу. Обслуживается частичным индексом candidate_feed_idx
--- (city_id, profile_updated_at DESC, user_id DESC) WHERE search_status = 'searching'.
--- Для первой страницы курсор - дата в далёком будущем, чтобы условие оставалось
--- одним и тем же и индекс использовался всегда.
-SELECT *
+-- Балл для рекомендаций: +1 за совпадение, -1 за различие, 0 без ответа.
+-- В обычной выдаче балл постоянный, сохраняется порядок по свежести.
+SELECT sqlc.embed(c), ranking.score::integer AS score
 FROM candidate c
+CROSS JOIN LATERAL (
+    SELECT CASE WHEN sqlc.arg(recommended)::boolean THEN (
+        SELECT coalesce(sum(CASE WHEN a.value = c.habits ->> a.key THEN 1 ELSE -1 END), 0)::integer
+        FROM jsonb_each_text(sqlc.arg(viewer_habits)::jsonb) a
+        WHERE c.habits ? a.key
+    ) ELSE 0 END AS score
+) ranking
 WHERE c.search_status = 'searching'
   AND c.city_id = sqlc.arg(city_id)
   AND c.user_id <> sqlc.arg(viewer_id)
@@ -39,8 +44,20 @@ WHERE c.search_status = 'searching'
                     AND sqlc.arg(viewer_habits)::jsonb ? q.code
                     AND c.habits ->> q.code <> sqlc.arg(viewer_habits)::jsonb ->> q.code)
   AND (sqlc.narg(district)::text IS NULL OR strpos(lower(c.districts), lower(sqlc.narg(district)::text)) > 0)
-  AND (c.profile_updated_at, c.user_id) < (sqlc.arg(after_updated_at)::timestamptz, sqlc.arg(after_user_id)::uuid)
-ORDER BY c.profile_updated_at DESC, c.user_id DESC
+  AND (sqlc.narg(filter_budget_min)::integer IS NULL
+       OR sqlc.narg(filter_budget_min)::integer <= LEAST(c.budget_max_rub, sqlc.arg(budget_max_rub)::integer))
+  AND (sqlc.narg(filter_budget_max)::integer IS NULL
+       OR sqlc.narg(filter_budget_max)::integer >= GREATEST(c.budget_min_rub, sqlc.arg(budget_min_rub)::integer))
+  AND (sqlc.narg(filter_move_in)::date IS NULL
+       OR sqlc.narg(filter_move_in)::date BETWEEN GREATEST(c.move_in_from, sqlc.arg(move_in_from)::date)
+                                            AND LEAST(c.move_in_to, sqlc.arg(move_in_to)::date))
+  AND (sqlc.narg(filter_scenario)::text IS NULL OR c.scenario = sqlc.narg(filter_scenario)::text)
+  AND (c.profile_updated_at, c.user_id) <
+      (CASE WHEN sqlc.arg(recommended)::boolean THEN 'infinity'::timestamptz ELSE sqlc.arg(after_updated_at)::timestamptz END,
+       sqlc.arg(after_user_id)::uuid)
+  AND (ranking.score, c.profile_updated_at, c.user_id) <
+      (sqlc.arg(after_score)::integer, sqlc.arg(after_updated_at)::timestamptz, sqlc.arg(after_user_id)::uuid)
+ORDER BY ranking.score DESC, c.profile_updated_at DESC, c.user_id DESC
 LIMIT sqlc.arg(page_size);
 
 -- name: ListCandidatesByID :many

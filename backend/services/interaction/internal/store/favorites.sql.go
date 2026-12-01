@@ -60,7 +60,7 @@ func (q *Queries) GetAgreement(ctx context.Context, requestID uuid.UUID) (Agreem
 }
 
 const getRequestForParticipant = `-- name: GetRequestForParticipant :one
-SELECT id, sender_id, recipient_id, status, created_at, responded_at
+SELECT id, sender_id, recipient_id, status, created_at, responded_at, introduction
 FROM contact_request
 WHERE id = $1
   AND (sender_id = $2 OR recipient_id = $2)
@@ -82,6 +82,7 @@ func (q *Queries) GetRequestForParticipant(ctx context.Context, arg GetRequestFo
 		&i.Status,
 		&i.CreatedAt,
 		&i.RespondedAt,
+		&i.Introduction,
 	)
 	return i, err
 }
@@ -125,6 +126,7 @@ ON CONFLICT (request_id) DO UPDATE
     SET items      = EXCLUDED.items,
         updated_by = EXCLUDED.updated_by,
         updated_at = now()
+WHERE agreement.items IS DISTINCT FROM EXCLUDED.items
 RETURNING request_id, items, updated_by, updated_at
 `
 

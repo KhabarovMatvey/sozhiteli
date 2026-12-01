@@ -4,6 +4,109 @@
  */
 
 export interface paths {
+  '/v1/me/room-photos': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Моя галерея свободного места */
+    get: operations['listMyRoomPhotos'];
+    put?: never;
+    /** Добавить фото в анкету со свободным местом */
+    post: operations['addRoomPhoto'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/me/room-photos/{photo_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Удалить своё фото комнаты */
+    delete: operations['deleteMyRoomPhoto'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/room-photos/{user_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Галерея участника с видимой анкетой свободного места */
+    get: operations['listRoomPhotos'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/room-photos/{photo_id}/reports': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Пожаловаться на конкретный снимок */
+    post: operations['reportRoomPhoto'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/room-photo-reports': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Фото с открытыми жалобами */
+    get: operations['listRoomPhotoReports'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/room-photo-reports/{photo_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Закрыть жалобы и при необходимости скрыть снимок */
+    put: operations['moderateRoomPhoto'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/admin/users': {
     parameters: {
       query?: never;
@@ -182,10 +285,86 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/me/profile/photo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Фото текущего пользователя */
+    get: operations['getMyProfilePhoto'];
+    /**
+     * Загрузить или заменить фото профиля
+     * @description Сначала нужно сохранить анкету. Сервер проверяет JPEG и заново кодирует
+     *     изображение без исходных метаданных. Одновременно хранится одно фото.
+     */
+    put: operations['putMyProfilePhoto'];
+    post?: never;
+    /** Удалить фото текущего пользователя */
+    delete: operations['deleteMyProfilePhoto'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/profile-photos/lookup': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Получить фотографии участников поиска по идентификаторам
+     * @description Доступно пользователю с сохранённой анкетой. В ответ попадают только
+     *     загруженные фото анкет со статусом searching. Фото скрытой анкеты
+     *     её владелец получает через getMyProfilePhoto.
+     */
+    post: operations['lookupProfilePhotos'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    RoomPhotoInput: {
+      /** @description JPEG до 640 пикселей по длинной стороне, до 45 КиБ после декодирования. */
+      jpeg_base64: string;
+      caption?: string;
+    };
+    RoomPhoto: {
+      /** Format: uuid */
+      id: string;
+      jpeg_base64: string;
+      caption: string;
+      hidden: boolean;
+    };
+    RoomPhotoGallery: {
+      items: components['schemas']['RoomPhoto'][];
+    };
+    RoomPhotoReport: {
+      photo: components['schemas']['RoomPhoto'];
+      /** Format: uuid */
+      owner_id: string;
+      reasons: string[];
+    };
+    ProfilePhoto: {
+      /** @description JPEG в стандартном Base64 без префикса data URL. До 384 × 384 пикселей и 45 КиБ после декодирования. */
+      jpeg_base64: string;
+    };
+    CandidatePhoto: {
+      /** Format: uuid */
+      user_id: string;
+      /** @description Нормализованный JPEG в стандартном Base64 без префикса data URL. */
+      jpeg_base64: string;
+    };
     AdminUser: {
       /** Format: uuid */
       id: string;
@@ -468,6 +647,7 @@ export interface components {
     };
   };
   parameters: {
+    PhotoId: string;
     AdminLimit: number;
     /** @description Непрозрачный курсор предыдущей страницы; связан с таблицей или поиском */
     AdminCursor: string;
@@ -478,6 +658,189 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+  listMyRoomPhotos: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Фотографии владельца */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RoomPhotoGallery'];
+        };
+      };
+      401: components['responses']['Unauthorized'];
+      default: components['responses']['Error'];
+    };
+  };
+  addRoomPhoto: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RoomPhotoInput'];
+      };
+    };
+    responses: {
+      /** @description Добавленная фотография */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RoomPhoto'];
+        };
+      };
+      /** @description Нет активного сценария свободного места или галерея заполнена */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  deleteMyRoomPhoto: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        photo_id: components['parameters']['PhotoId'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Фото удалено или отсутствовало */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      401: components['responses']['Unauthorized'];
+      default: components['responses']['Error'];
+    };
+  };
+  listRoomPhotos: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        user_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Доступные фотографии */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RoomPhotoGallery'];
+        };
+      };
+      401: components['responses']['Unauthorized'];
+      default: components['responses']['Error'];
+    };
+  };
+  reportRoomPhoto: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        photo_id: components['parameters']['PhotoId'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @enum {string} */
+          reason: 'irrelevant' | 'inappropriate' | 'personal_data' | 'other';
+        };
+      };
+    };
+    responses: {
+      /** @description Жалоба сохранена */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      400: components['responses']['BadRequest'];
+      default: components['responses']['Error'];
+    };
+  };
+  listRoomPhotoReports: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description До двадцати снимков с жалобами */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: components['schemas']['RoomPhotoReport'][];
+          };
+        };
+      };
+      403: components['responses']['Forbidden'];
+      default: components['responses']['Error'];
+    };
+  };
+  moderateRoomPhoto: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        photo_id: components['parameters']['PhotoId'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          hide: boolean;
+        };
+      };
+    };
+    responses: {
+      /** @description Жалобы обработаны */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      403: components['responses']['Forbidden'];
+      default: components['responses']['Error'];
+    };
+  };
   listAdminUsers: {
     parameters: {
       query?: {
@@ -801,6 +1164,125 @@ export interface operations {
       400: components['responses']['BadRequest'];
       401: components['responses']['Unauthorized'];
       422: components['responses']['UnprocessableEntity'];
+      default: components['responses']['Error'];
+    };
+  };
+  getMyProfilePhoto: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Сохранённое фото */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ProfilePhoto'];
+        };
+      };
+      401: components['responses']['Unauthorized'];
+      /** @description Фото ещё не загружено (code = photo_not_found) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  putMyProfilePhoto: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ProfilePhoto'];
+      };
+    };
+    responses: {
+      /** @description Сохранённое фото */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ProfilePhoto'];
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthorized'];
+      /** @description Анкета ещё не создана (code = profile_not_found) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      422: components['responses']['UnprocessableEntity'];
+      default: components['responses']['Error'];
+    };
+  };
+  deleteMyProfilePhoto: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Фото отсутствует. Повторное удаление возвращает тот же статус. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      401: components['responses']['Unauthorized'];
+      default: components['responses']['Error'];
+    };
+  };
+  lookupProfilePhotos: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          user_ids: string[];
+        };
+      };
+    };
+    responses: {
+      /** @description Доступные фотографии. При отсутствии анкеты у запрашивающего список пуст. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: components['schemas']['CandidatePhoto'][];
+          };
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthorized'];
       default: components['responses']['Error'];
     };
   };

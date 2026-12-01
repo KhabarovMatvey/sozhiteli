@@ -4,6 +4,156 @@
  */
 
 export interface paths {
+  '/v1/push/settings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Получить публичный ключ браузерных пушей */
+    get: operations['getPushSettings'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/push/subscriptions/{installation_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        installation_id: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    /** Включить пуши на этом устройстве или в этом браузере */
+    put: operations['putPushSubscription'];
+    post?: never;
+    /** Отключить пуши для текущего пользователя на этом устройстве */
+    delete: operations['deletePushSubscription'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/chats': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Список диалогов с последним сообщением и числом непрочитанных */
+    get: operations['listChats'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/chats/{request_id}/read': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Отметить сообщения диалога прочитанными до полученной отметки */
+    put: operations['readChat'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/contact-requests/{request_id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Отозвать свой исходящий запрос до ответа */
+    post: operations['cancelContactRequest'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/notifications': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Последние уведомления и количество непрочитанных */
+    get: operations['listNotifications'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/notifications/{notification_id}/read': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Отметить своё уведомление прочитанным */
+    put: operations['readNotification'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/contact-requests/{request_id}/messages': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        request_id: components['parameters']['RequestId'];
+      };
+      cookie?: never;
+    };
+    /**
+     * Страница переписки
+     * @description Доступно участникам принятого запроса без блокировки.
+     *     По умолчанию и с before сообщения идут от новых к старым. При опросе
+     *     с after сообщения идут от старых к новым. Параметры взаимоисключающие.
+     */
+    get: operations['listChatMessages'];
+    put?: never;
+    /**
+     * Отправить текстовое сообщение
+     * @description Повтор запроса с тем же client_id и текстом возвращает сохранённое сообщение.
+     */
+    post: operations['sendChatMessage'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/admin/database': {
     parameters: {
       query?: never;
@@ -321,6 +471,79 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    PushSubscriptionInput: {
+      /** @enum {string} */
+      provider: 'web' | 'expo';
+      /** @description HTTPS endpoint Web Push или токен Expo. */
+      destination: string;
+      /** @description Публичный ключ браузерной подписки. */
+      p256dh?: string;
+      /** @description Секрет Web Push из браузерной подписки. */
+      auth?: string;
+    };
+    ChatInbox: {
+      items: components['schemas']['ChatSummary'][];
+      next_cursor?: string;
+    };
+    ChatSummary: {
+      /** Format: uuid */
+      request_id: string;
+      /** Format: uuid */
+      counterpart_id: string;
+      /** Format: date-time */
+      activity_at: string;
+      /** Format: int64 */
+      unread_count: number;
+      last_message?: components['schemas']['ChatMessage'];
+    };
+    /** @enum {string} */
+    NotificationKind:
+      'request_received' | 'request_accepted' | 'request_declined' | 'agreement_updated' | 'chat_message';
+    Notification: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      request_id: string;
+      /** Format: uuid */
+      counterpart_id: string;
+      direction: components['schemas']['Direction'];
+      kind: components['schemas']['NotificationKind'];
+      /** Format: date-time */
+      created_at: string;
+      read: boolean;
+    };
+    NotificationPage: {
+      items: components['schemas']['Notification'][];
+      /** Format: int64 */
+      unread_count: number;
+      /** Format: uuid */
+      next_cursor?: string;
+    };
+    ChatMessageInput: {
+      text: string;
+      /** Format: uuid */
+      client_id: string;
+    };
+    ChatMessage: {
+      /** Format: uuid */
+      id: string;
+      text: string;
+      sent_by_me: boolean;
+      /** Format: date-time */
+      created_at: string;
+    };
+    ChatPage: {
+      items: components['schemas']['ChatMessage'][];
+      /** Format: uuid */
+      counterpart_id: string;
+      /** Format: uuid */
+      next_cursor?: string;
+      /**
+       * Format: uuid
+       * @description Последнее уведомление о сообщении среди возвращённых сообщений. Используется для отметки прочтения.
+       */
+      read_through?: string;
+    };
     AdminDatabase: {
       service: string;
       database: string;
@@ -373,10 +596,12 @@ export interface components {
      */
     Direction: 'incoming' | 'outgoing';
     /** @enum {string} */
-    ContactRequestStatus: 'pending' | 'accepted' | 'declined';
+    ContactRequestStatus: 'pending' | 'accepted' | 'declined' | 'cancelled';
     ContactRequestCreate: {
       /** Format: uuid */
       recipient_id: string;
+      /** @description Необязательное приветствие для получателя запроса. Ссылки и контактные данные запрещены. */
+      introduction?: string;
     };
     ContactRequest: {
       /** Format: uuid */
@@ -396,6 +621,8 @@ export interface components {
        */
       responded_at?: string;
       counterpart_contact?: components['schemas']['Contact'];
+      /** @description Приветствие из запроса. Пустые приветствия и приветствия при блокировке не возвращаются. */
+      introduction?: string;
     };
     ContactRequestPage: {
       items: components['schemas']['ContactRequest'][];
@@ -581,6 +808,9 @@ export interface components {
     };
   };
   parameters: {
+    /** @description Получить записи перед указанным идентификатором */
+    BeforeId: string;
+    ActivityLimit: number;
     UserId: string;
     RequestId: string;
   };
@@ -590,6 +820,286 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+  getPushSettings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Настройки подписки */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            web_public_key?: string;
+          };
+        };
+      };
+      401: components['responses']['Unauthorized'];
+      default: components['responses']['Error'];
+    };
+  };
+  putPushSubscription: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        installation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PushSubscriptionInput'];
+      };
+    };
+    responses: {
+      /** @description Подписка сохранена */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      422: components['responses']['UnprocessableEntity'];
+      default: components['responses']['Error'];
+    };
+  };
+  deletePushSubscription: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        installation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Подписка отсутствует */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      401: components['responses']['Unauthorized'];
+      default: components['responses']['Error'];
+    };
+  };
+  listChats: {
+    parameters: {
+      query?: {
+        cursor?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Страница диалогов по времени последней активности */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ChatInbox'];
+        };
+      };
+      400: components['responses']['BadRequest'];
+      default: components['responses']['Error'];
+    };
+  };
+  readChat: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        request_id: components['parameters']['RequestId'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: uuid */
+          through: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Отметка сохранена */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      400: components['responses']['BadRequest'];
+      default: components['responses']['Error'];
+    };
+  };
+  cancelContactRequest: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        request_id: components['parameters']['RequestId'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Отозванный запрос */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ContactRequest'];
+        };
+      };
+      /** @description Запрос не найден у отправителя */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Получатель уже ответил */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  listNotifications: {
+    parameters: {
+      query?: {
+        /** @description Получить записи перед указанным идентификатором */
+        before?: components['parameters']['BeforeId'];
+        limit?: components['parameters']['ActivityLimit'];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Уведомления от новых к старым */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['NotificationPage'];
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthorized'];
+      default: components['responses']['Error'];
+    };
+  };
+  readNotification: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        notification_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Уведомление отмечено или уже отсутствует */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      401: components['responses']['Unauthorized'];
+      default: components['responses']['Error'];
+    };
+  };
+  listChatMessages: {
+    parameters: {
+      query?: {
+        /** @description Получить записи перед указанным идентификатором */
+        before?: components['parameters']['BeforeId'];
+        /** @description Получить сообщения, отправленные после указанного идентификатора */
+        after?: string;
+        limit?: components['parameters']['ActivityLimit'];
+      };
+      header?: never;
+      path: {
+        request_id: components['parameters']['RequestId'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Страница сообщений */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ChatPage'];
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthorized'];
+      404: components['responses']['RequestNotFound'];
+      409: components['responses']['Conflict'];
+      default: components['responses']['Error'];
+    };
+  };
+  sendChatMessage: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        request_id: components['parameters']['RequestId'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ChatMessageInput'];
+      };
+    };
+    responses: {
+      /** @description Сохранённое сообщение */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ChatMessage'];
+        };
+      };
+      401: components['responses']['Unauthorized'];
+      404: components['responses']['RequestNotFound'];
+      409: components['responses']['Conflict'];
+      422: components['responses']['UnprocessableEntity'];
+      429: components['responses']['TooManyRequests'];
+      default: components['responses']['Error'];
+    };
+  };
   getAdminDatabase: {
     parameters: {
       query?: never;

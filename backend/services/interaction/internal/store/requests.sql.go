@@ -13,6 +13,34 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const cancelRequest = `-- name: CancelRequest :one
+UPDATE contact_request
+SET status = 'cancelled', responded_at = COALESCE(responded_at, now())
+WHERE id = $1 AND sender_id = $2
+  AND status IN ('pending', 'cancelled')
+RETURNING id, sender_id, recipient_id, status, created_at, responded_at, introduction
+`
+
+type CancelRequestParams struct {
+	ID       uuid.UUID
+	SenderID uuid.UUID
+}
+
+func (q *Queries) CancelRequest(ctx context.Context, arg CancelRequestParams) (ContactRequest, error) {
+	row := q.db.QueryRow(ctx, cancelRequest, arg.ID, arg.SenderID)
+	var i ContactRequest
+	err := row.Scan(
+		&i.ID,
+		&i.SenderID,
+		&i.RecipientID,
+		&i.Status,
+		&i.CreatedAt,
+		&i.RespondedAt,
+		&i.Introduction,
+	)
+	return i, err
+}
+
 const countRecentRequests = `-- name: CountRecentRequests :one
 SELECT count(*)
 FROM contact_request
@@ -29,18 +57,19 @@ func (q *Queries) CountRecentRequests(ctx context.Context, senderID uuid.UUID) (
 }
 
 const insertRequest = `-- name: InsertRequest :one
-INSERT INTO contact_request (sender_id, recipient_id)
-VALUES ($1, $2)
-RETURNING id, sender_id, recipient_id, status, created_at, responded_at
+INSERT INTO contact_request (sender_id, recipient_id, introduction)
+VALUES ($1, $2, $3)
+RETURNING id, sender_id, recipient_id, status, created_at, responded_at, introduction
 `
 
 type InsertRequestParams struct {
-	SenderID    uuid.UUID
-	RecipientID uuid.UUID
+	SenderID     uuid.UUID
+	RecipientID  uuid.UUID
+	Introduction string
 }
 
 func (q *Queries) InsertRequest(ctx context.Context, arg InsertRequestParams) (ContactRequest, error) {
-	row := q.db.QueryRow(ctx, insertRequest, arg.SenderID, arg.RecipientID)
+	row := q.db.QueryRow(ctx, insertRequest, arg.SenderID, arg.RecipientID, arg.Introduction)
 	var i ContactRequest
 	err := row.Scan(
 		&i.ID,
@@ -49,6 +78,7 @@ func (q *Queries) InsertRequest(ctx context.Context, arg InsertRequestParams) (C
 		&i.Status,
 		&i.CreatedAt,
 		&i.RespondedAt,
+		&i.Introduction,
 	)
 	return i, err
 }
@@ -59,16 +89,17 @@ SELECT r.id,
        r.status,
        r.created_at,
        r.responded_at,
+       (CASE WHEN blocked.value THEN '' ELSE r.introduction END)::text AS introduction,
        c.kind  AS counterpart_kind,
        c.value AS counterpart_value
 FROM contact_request r
-         LEFT JOIN contact c ON c.user_id = r.sender_id AND r.status = 'accepted'
-    -- Блокировка в любую сторону скрывает уже раскрытый контакт.
-    AND NOT EXISTS (SELECT 1
+         CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1
                     FROM user_block b
                     WHERE (b.blocker_id = r.sender_id AND b.blocked_id = r.recipient_id)
-                       OR (b.blocker_id = r.recipient_id AND b.blocked_id = r.sender_id))
+                       OR (b.blocker_id = r.recipient_id AND b.blocked_id = r.sender_id)) AS value) blocked
+         LEFT JOIN contact c ON c.user_id = r.sender_id AND r.status = 'accepted' AND NOT blocked.value
 WHERE r.recipient_id = $1
+  AND r.status <> 'cancelled'
   AND ($2::uuid IS NULL OR r.sender_id = $2::uuid)
   AND (r.created_at, r.id) < ($3::timestamptz, $4::uuid)
 ORDER BY r.created_at DESC, r.id DESC
@@ -89,6 +120,7 @@ type ListIncomingRow struct {
 	Status           string
 	CreatedAt        time.Time
 	RespondedAt      pgtype.Timestamptz
+	Introduction     string
 	CounterpartKind  pgtype.Text
 	CounterpartValue pgtype.Text
 }
@@ -117,6 +149,7 @@ func (q *Queries) ListIncoming(ctx context.Context, arg ListIncomingParams) ([]L
 			&i.Status,
 			&i.CreatedAt,
 			&i.RespondedAt,
+			&i.Introduction,
 			&i.CounterpartKind,
 			&i.CounterpartValue,
 		); err != nil {
@@ -136,15 +169,15 @@ SELECT r.id,
        r.status,
        r.created_at,
        r.responded_at,
+       (CASE WHEN blocked.value THEN '' ELSE r.introduction END)::text AS introduction,
        c.kind  AS counterpart_kind,
        c.value AS counterpart_value
 FROM contact_request r
-         LEFT JOIN contact c ON c.user_id = r.recipient_id AND r.status = 'accepted'
-    -- Блокировка в любую сторону скрывает уже раскрытый контакт.
-    AND NOT EXISTS (SELECT 1
+         CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1
                     FROM user_block b
                     WHERE (b.blocker_id = r.sender_id AND b.blocked_id = r.recipient_id)
-                       OR (b.blocker_id = r.recipient_id AND b.blocked_id = r.sender_id))
+                       OR (b.blocker_id = r.recipient_id AND b.blocked_id = r.sender_id)) AS value) blocked
+         LEFT JOIN contact c ON c.user_id = r.recipient_id AND r.status = 'accepted' AND NOT blocked.value
 WHERE r.sender_id = $1
   AND ($2::uuid IS NULL OR r.recipient_id = $2::uuid)
   AND (r.created_at, r.id) < ($3::timestamptz, $4::uuid)
@@ -166,6 +199,7 @@ type ListOutgoingRow struct {
 	Status           string
 	CreatedAt        time.Time
 	RespondedAt      pgtype.Timestamptz
+	Introduction     string
 	CounterpartKind  pgtype.Text
 	CounterpartValue pgtype.Text
 }
@@ -192,6 +226,7 @@ func (q *Queries) ListOutgoing(ctx context.Context, arg ListOutgoingParams) ([]L
 			&i.Status,
 			&i.CreatedAt,
 			&i.RespondedAt,
+			&i.Introduction,
 			&i.CounterpartKind,
 			&i.CounterpartValue,
 		); err != nil {
@@ -206,10 +241,11 @@ func (q *Queries) ListOutgoing(ctx context.Context, arg ListOutgoingParams) ([]L
 }
 
 const listRequestsBetween = `-- name: ListRequestsBetween :many
-SELECT id, sender_id, recipient_id, status, created_at, responded_at
+SELECT id, sender_id, recipient_id, status, created_at, responded_at, introduction
 FROM contact_request
-WHERE (sender_id = $1 AND recipient_id = $2)
-   OR (sender_id = $2 AND recipient_id = $1)
+WHERE status <> 'cancelled'
+  AND ((sender_id = $1 AND recipient_id = $2)
+    OR (sender_id = $2 AND recipient_id = $1))
 `
 
 type ListRequestsBetweenParams struct {
@@ -233,6 +269,7 @@ func (q *Queries) ListRequestsBetween(ctx context.Context, arg ListRequestsBetwe
 			&i.Status,
 			&i.CreatedAt,
 			&i.RespondedAt,
+			&i.Introduction,
 		); err != nil {
 			return nil, err
 		}
@@ -266,25 +303,6 @@ func (q *Queries) LockPair(ctx context.Context, arg LockPairParams) error {
 	return err
 }
 
-const requestExistsForRecipient = `-- name: RequestExistsForRecipient :one
-SELECT EXISTS (SELECT 1
-               FROM contact_request
-               WHERE id = $1
-                 AND recipient_id = $2) AS found
-`
-
-type RequestExistsForRecipientParams struct {
-	ID          uuid.UUID
-	RecipientID uuid.UUID
-}
-
-func (q *Queries) RequestExistsForRecipient(ctx context.Context, arg RequestExistsForRecipientParams) (bool, error) {
-	row := q.db.QueryRow(ctx, requestExistsForRecipient, arg.ID, arg.RecipientID)
-	var found bool
-	err := row.Scan(&found)
-	return found, err
-}
-
 const respondToRequest = `-- name: RespondToRequest :one
 UPDATE contact_request
 SET status       = $1,
@@ -292,7 +310,7 @@ SET status       = $1,
 WHERE id = $2
   AND recipient_id = $3
   AND status = 'pending'
-RETURNING id, sender_id, recipient_id, status, created_at, responded_at
+RETURNING id, sender_id, recipient_id, status, created_at, responded_at, introduction
 `
 
 type RespondToRequestParams struct {
@@ -312,6 +330,7 @@ func (q *Queries) RespondToRequest(ctx context.Context, arg RespondToRequestPara
 		&i.Status,
 		&i.CreatedAt,
 		&i.RespondedAt,
+		&i.Introduction,
 	)
 	return i, err
 }

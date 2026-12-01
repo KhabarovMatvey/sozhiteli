@@ -53,16 +53,26 @@ export default function HomePage() {
     <main className="page">
       <section className="hero">
         <div className="stack">
-          <h1>Найдите соседа, с которым уживётесь</h1>
-          <p className="muted lead">
+          <h1 className="classic-copy">Найдите соседа, с которым уживётесь</h1>
+          <h1 className="modern-copy">
+            Делите аренду.
+            <br />
+            Совпадайте в быту.
+          </h1>
+          <p className="muted lead classic-copy">
             Заполните короткую анкету об условиях и бытовых привычках — и ещё до первого сообщения увидите, в
             чём вы совпадаете с другими, а о чём придётся договориться.
+          </p>
+          <p className="muted lead modern-copy">
+            Найдите соседа, с которым можно заранее обсудить привычки, расходы и правила дома.
           </p>
           <div className="row">
             <button type="button" className="btn btn-primary btn-lg" onClick={() => void auth.signIn()}>
               Найти соседа
             </button>
-            <span className="small muted">Регистрация — почта и пароль</span>
+            <a className="btn btn-lg" href="/downloads/sozhiteli-android.apk" download>
+              Скачать для Android
+            </a>
           </div>
         </div>
         <div className="hero-art" aria-hidden="true">

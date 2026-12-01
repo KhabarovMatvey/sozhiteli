@@ -19,6 +19,7 @@ type listedRequest struct {
 	Status           string
 	CreatedAt        time.Time
 	RespondedAt      pgtype.Timestamptz
+	Introduction     string
 	CounterpartKind  pgtype.Text
 	CounterpartValue pgtype.Text
 }
@@ -31,6 +32,7 @@ func (r listedRequest) toAPI(direction Direction) ContactRequest {
 		Status:        ContactRequestStatus(r.Status),
 		CreatedAt:     r.CreatedAt,
 		RespondedAt:   respondedAt(r.RespondedAt),
+		Introduction:  optionalIntroduction(r.Introduction),
 	}
 	// The query joins the contact only for accepted requests; the status check
 	// repeats the rule here so that a query mistake cannot reveal a contact.
@@ -48,6 +50,7 @@ func outgoingRequest(r store.ContactRequest) ContactRequest {
 		Status:        ContactRequestStatus(r.Status),
 		CreatedAt:     r.CreatedAt,
 		RespondedAt:   respondedAt(r.RespondedAt),
+		Introduction:  optionalIntroduction(r.Introduction),
 	}
 }
 
@@ -59,7 +62,15 @@ func incomingRequest(r store.ContactRequest) ContactRequest {
 		Status:        ContactRequestStatus(r.Status),
 		CreatedAt:     r.CreatedAt,
 		RespondedAt:   respondedAt(r.RespondedAt),
+		Introduction:  optionalIntroduction(r.Introduction),
 	}
+}
+
+func optionalIntroduction(text string) *string {
+	if text == "" {
+		return nil
+	}
+	return &text
 }
 
 func respondedAt(t pgtype.Timestamptz) *time.Time {

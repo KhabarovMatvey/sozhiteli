@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"testing"
 	"time"
@@ -173,6 +174,51 @@ func TestOperationsNeedTheViewersProfile(t *testing.T) {
 			}
 			openapitest.AssertResponse(t, f.spec, req, rec)
 		})
+	}
+}
+
+func TestRecommendationOrderPreservesFiltersAndPaginates(t *testing.T) {
+	f := newDBFixture(t)
+	f.insertViewer(t, func(viewer *candidate) {
+		viewer.required = []string{"smoking"}
+	})
+	f.insert(t, newCandidate("Лучшее совпадение"))
+	f.insert(t, newCandidate("Столько же совпадений, свежее"))
+	partial := newCandidate("Часть ответов отсутствует")
+	partial.habits = map[string]string{"smoking": "no"}
+	f.insert(t, partial)
+	different := newCandidate("Есть различия")
+	different.habits = map[string]string{"smoking": "no", "guests": "often", "sleep": "after_23"}
+	f.insert(t, different)
+	excluded := newCandidate("Нарушает обязательное условие")
+	excluded.habits["smoking"] = "yes"
+	f.insert(t, excluded)
+	outside := newCandidate("Другой район")
+	outside.districts = "север"
+	f.insert(t, outside)
+
+	base := "/v1/candidates?district=" + url.QueryEscape("центр")
+	firstPath := base + "&sort=recommended&limit=2"
+	req, rec := f.do(http.MethodGet, firstPath, "")
+	openapitest.AssertResponse(t, f.spec, req, rec)
+	page := decode[api.CandidatePage](t, rec)
+	if got := names(page.Items); !slices.Equal(got, []string{"Столько же совпадений, свежее", "Лучшее совпадение"}) || page.NextCursor == nil {
+		t.Fatalf("first page = %v; cursor = %v", got, page.NextCursor)
+	}
+	cursor := "&cursor=" + url.QueryEscape(*page.NextCursor)
+	_, rec = f.do(http.MethodGet, firstPath+cursor, "")
+	page = decode[api.CandidatePage](t, rec)
+	if got := names(page.Items); !slices.Equal(got, []string{"Часть ответов отсутствует", "Есть различия"}) || page.NextCursor != nil {
+		t.Fatalf("second page = %v; cursor = %v", got, page.NextCursor)
+	}
+	_, rec = f.do(http.MethodGet, base+cursor, "")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("recommendation cursor in recent feed: status = %d", rec.Code)
+	}
+	_, rec = f.do(http.MethodGet, base, "")
+	page = decode[api.CandidatePage](t, rec)
+	if got := names(page.Items); len(got) != 4 || got[0] != "Есть различия" {
+		t.Fatalf("recent order = %v", got)
 	}
 }
 
@@ -524,4 +570,29 @@ func TestFeedAppliesRequiredHabitsAndDistrict(t *testing.T) {
 	if got := f.feed(t, "?district=%D0%BB%D0%B5%D0%BD%D0%B8%D0%BD"); !slices.Equal(got, []string{"Другой район"}) {
 		t.Fatalf("district filter = %v", got)
 	}
+}
+
+func TestFeedQuickFiltersNarrowCompatibleCandidates(t *testing.T) {
+	f := newDBFixture(t)
+	f.insertViewer(t, func(v *candidate) { v.acceptsRoom = true })
+	f.insert(t, newCandidate("Совместный поиск"))
+	available := newCandidate("Свободная комната")
+	available.scenario = "room_offer"
+	available.budgetMin, available.budgetMax = 12000, 12000
+	f.insert(t, available)
+	date := available.moveInFrom.Format(time.DateOnly)
+	if got := f.feed(t, "?scenario=room_offer&budget_max=12500&move_in="+date); !slices.Equal(got, []string{"Свободная комната"}) {
+		t.Fatalf("combined filters = %v", got)
+	}
+	if got := f.feed(t, "?scenario=room_offer&budget_max=11000"); len(got) != 0 {
+		t.Fatalf("budget filter = %v", got)
+	}
+	if got := f.feed(t, "?move_in="+available.moveInTo.AddDate(0, 0, 1).Format(time.DateOnly)); len(got) != 0 {
+		t.Fatalf("move-in filter = %v", got)
+	}
+	req, rec := f.do(http.MethodGet, "/v1/candidates?budget_min=20000&budget_max=15000", "")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("inverted budget returns %d", rec.Code)
+	}
+	openapitest.AssertResponse(t, f.spec, req, rec)
 }

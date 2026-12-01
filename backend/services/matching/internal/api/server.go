@@ -63,12 +63,13 @@ func (s *Server) viewer(ctx context.Context) (profile, error) {
 }
 
 // ListCandidates returns one page of candidates that pass the viewer's hard
-// conditions, newest profiles first.
+// conditions, ordered by freshness or household compatibility.
 func (s *Server) ListCandidates(ctx context.Context, request ListCandidatesRequestObject) (ListCandidatesResponseObject, error) {
+	recommended := request.Params.Sort != nil && *request.Params.Sort == "recommended"
 	after := feedStart
 	if request.Params.Cursor != nil {
 		var err error
-		if after, err = decodeFeedCursor(*request.Params.Cursor); err != nil {
+		if after, err = decodeFeedCursor(*request.Params.Cursor); err != nil || after.Recommended != recommended {
 			return nil, problem.InvalidRequest("cursor is not valid")
 		}
 	}
@@ -82,6 +83,25 @@ func (s *Server) ListCandidates(ctx context.Context, request ListCandidatesReque
 		return nil, err
 	}
 	v := viewer.row
+	params := request.Params
+	var minimum, maximum pgtype.Int4
+	var moveIn pgtype.Date
+	var scenario pgtype.Text
+	if params.BudgetMin != nil && params.BudgetMax != nil && *params.BudgetMin > *params.BudgetMax {
+		return nil, problem.InvalidRequest("budget_min must not exceed budget_max")
+	}
+	if params.BudgetMin != nil {
+		minimum = pgtype.Int4{Int32: *params.BudgetMin, Valid: true}
+	}
+	if params.BudgetMax != nil {
+		maximum = pgtype.Int4{Int32: *params.BudgetMax, Valid: true}
+	}
+	if params.MoveIn != nil {
+		moveIn = pgtype.Date{Time: params.MoveIn.Time, Valid: true}
+	}
+	if params.Scenario != nil {
+		scenario = pgtype.Text{String: string(*params.Scenario), Valid: true}
+	}
 
 	// One row more than the page tells whether another page exists.
 	rows, err := s.queries.ListFeed(ctx, store.ListFeedParams{
@@ -98,6 +118,12 @@ func (s *Server) ListCandidates(ctx context.Context, request ListCandidatesReque
 		ViewerRequired:       v.RequiredHabits,
 		ViewerHabits:         v.Habits,
 		District:             district(request.Params.District),
+		FilterBudgetMin:      minimum,
+		FilterBudgetMax:      maximum,
+		FilterMoveIn:         moveIn,
+		FilterScenario:       scenario,
+		Recommended:          recommended,
+		AfterScore:           after.Score,
 		AfterUpdatedAt:       after.UpdatedAt,
 		AfterUserID:          after.UserID,
 		PageSize:             pageSize + 1,
@@ -110,14 +136,17 @@ func (s *Server) ListCandidates(ctx context.Context, request ListCandidatesReque
 	if len(rows) > int(pageSize) {
 		rows = rows[:pageSize]
 		last := rows[len(rows)-1]
-		cursor := encodeFeedCursor(feedPosition{UpdatedAt: last.ProfileUpdatedAt, UserID: last.UserID})
+		cursor := encodeFeedCursor(feedPosition{
+			UpdatedAt: last.Candidate.ProfileUpdatedAt, UserID: last.Candidate.UserID,
+			Score: last.Score, Recommended: recommended,
+		})
 		next = &cursor
 	}
 
 	now := s.now()
 	items := make([]CandidateCard, 0, len(rows))
 	for _, row := range rows {
-		candidate, err := decodeProfile(row)
+		candidate, err := decodeProfile(row.Candidate)
 		if err != nil {
 			return nil, err
 		}

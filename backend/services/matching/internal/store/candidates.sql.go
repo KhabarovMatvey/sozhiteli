@@ -107,40 +107,61 @@ func (q *Queries) ListCandidatesByID(ctx context.Context, userIds []uuid.UUID) (
 }
 
 const listFeed = `-- name: ListFeed :many
-SELECT user_id, source_version, display_name, birth_year, gender, occupation, city_id, districts, budget_min_rub, budget_max_rub, move_in_from, move_in_to, roommate_gender, questionnaire_version, habits, search_status, profile_updated_at, synced_at, scenario, accepts_room, utilities_rub, deposit_rub, place_note, required_habits
+SELECT c.user_id, c.source_version, c.display_name, c.birth_year, c.gender, c.occupation, c.city_id, c.districts, c.budget_min_rub, c.budget_max_rub, c.move_in_from, c.move_in_to, c.roommate_gender, c.questionnaire_version, c.habits, c.search_status, c.profile_updated_at, c.synced_at, c.scenario, c.accepts_room, c.utilities_rub, c.deposit_rub, c.place_note, c.required_habits, ranking.score::integer AS score
 FROM candidate c
+CROSS JOIN LATERAL (
+    SELECT CASE WHEN $1::boolean THEN (
+        SELECT coalesce(sum(CASE WHEN a.value = c.habits ->> a.key THEN 1 ELSE -1 END), 0)::integer
+        FROM jsonb_each_text($2::jsonb) a
+        WHERE c.habits ? a.key
+    ) ELSE 0 END AS score
+) ranking
 WHERE c.search_status = 'searching'
-  AND c.city_id = $1
-  AND c.user_id <> $2
-  AND c.budget_min_rub <= $3
-  AND c.budget_max_rub >= $4
-  AND c.move_in_from <= $5
-  AND c.move_in_to >= $6
-  AND ($7::text = 'any' OR c.gender = $8::text)
-  AND (c.roommate_gender = 'any' OR c.gender = $8::text)
+  AND c.city_id = $3
+  AND c.user_id <> $4
+  AND c.budget_min_rub <= $5
+  AND c.budget_max_rub >= $6
+  AND c.move_in_from <= $7
+  AND c.move_in_to >= $8
+  AND ($9::text = 'any' OR c.gender = $10::text)
+  AND (c.roommate_gender = 'any' OR c.gender = $10::text)
   -- Сценарии: pair - pair; room_offer - pair, готовый заехать в снятую квартиру.
-  AND (($9::text = 'pair' AND c.scenario = 'pair')
-    OR ($9::text = 'room_offer' AND c.scenario = 'pair' AND c.accepts_room)
-    OR ($9::text = 'pair' AND $10::boolean AND c.scenario = 'room_offer'))
+  AND (($11::text = 'pair' AND c.scenario = 'pair')
+    OR ($11::text = 'room_offer' AND c.scenario = 'pair' AND c.accepts_room)
+    OR ($11::text = 'pair' AND $12::boolean AND c.scenario = 'room_offer'))
   -- Обязательные вопросы обеих сторон: разный ответ исключает кандидата,
   -- отсутствие ответа - нет.
   AND NOT EXISTS (SELECT 1
-                  FROM unnest($11::text[]) AS q(code)
+                  FROM unnest($13::text[]) AS q(code)
                   WHERE c.habits ? q.code
-                    AND $12::jsonb ? q.code
-                    AND c.habits ->> q.code <> $12::jsonb ->> q.code)
+                    AND $2::jsonb ? q.code
+                    AND c.habits ->> q.code <> $2::jsonb ->> q.code)
   AND NOT EXISTS (SELECT 1
                   FROM unnest(c.required_habits) AS q(code)
                   WHERE c.habits ? q.code
-                    AND $12::jsonb ? q.code
-                    AND c.habits ->> q.code <> $12::jsonb ->> q.code)
-  AND ($13::text IS NULL OR strpos(lower(c.districts), lower($13::text)) > 0)
-  AND (c.profile_updated_at, c.user_id) < ($14::timestamptz, $15::uuid)
-ORDER BY c.profile_updated_at DESC, c.user_id DESC
-LIMIT $16
+                    AND $2::jsonb ? q.code
+                    AND c.habits ->> q.code <> $2::jsonb ->> q.code)
+  AND ($14::text IS NULL OR strpos(lower(c.districts), lower($14::text)) > 0)
+  AND ($15::integer IS NULL
+       OR $15::integer <= LEAST(c.budget_max_rub, $5::integer))
+  AND ($16::integer IS NULL
+       OR $16::integer >= GREATEST(c.budget_min_rub, $6::integer))
+  AND ($17::date IS NULL
+       OR $17::date BETWEEN GREATEST(c.move_in_from, $8::date)
+                                            AND LEAST(c.move_in_to, $7::date))
+  AND ($18::text IS NULL OR c.scenario = $18::text)
+  AND (c.profile_updated_at, c.user_id) <
+      (CASE WHEN $1::boolean THEN 'infinity'::timestamptz ELSE $19::timestamptz END,
+       $20::uuid)
+  AND (ranking.score, c.profile_updated_at, c.user_id) <
+      ($21::integer, $19::timestamptz, $20::uuid)
+ORDER BY ranking.score DESC, c.profile_updated_at DESC, c.user_id DESC
+LIMIT $22
 `
 
 type ListFeedParams struct {
+	Recommended          bool
+	ViewerHabits         []byte
 	CityID               int16
 	ViewerID             uuid.UUID
 	BudgetMaxRub         int32
@@ -152,19 +173,28 @@ type ListFeedParams struct {
 	ViewerScenario       string
 	ViewerAcceptsRoom    bool
 	ViewerRequired       []string
-	ViewerHabits         []byte
 	District             pgtype.Text
+	FilterBudgetMin      pgtype.Int4
+	FilterBudgetMax      pgtype.Int4
+	FilterMoveIn         pgtype.Date
+	FilterScenario       pgtype.Text
 	AfterUpdatedAt       time.Time
 	AfterUserID          uuid.UUID
+	AfterScore           int32
 	PageSize             int32
 }
 
-// Один запрос на страницу. Обслуживается частичным индексом candidate_feed_idx
-// (city_id, profile_updated_at DESC, user_id DESC) WHERE search_status = 'searching'.
-// Для первой страницы курсор - дата в далёком будущем, чтобы условие оставалось
-// одним и тем же и индекс использовался всегда.
-func (q *Queries) ListFeed(ctx context.Context, arg ListFeedParams) ([]Candidate, error) {
+type ListFeedRow struct {
+	Candidate Candidate
+	Score     int32
+}
+
+// Балл для рекомендаций: +1 за совпадение, -1 за различие, 0 без ответа.
+// В обычной выдаче балл постоянный, сохраняется порядок по свежести.
+func (q *Queries) ListFeed(ctx context.Context, arg ListFeedParams) ([]ListFeedRow, error) {
 	rows, err := q.db.Query(ctx, listFeed,
+		arg.Recommended,
+		arg.ViewerHabits,
 		arg.CityID,
 		arg.ViewerID,
 		arg.BudgetMaxRub,
@@ -176,44 +206,49 @@ func (q *Queries) ListFeed(ctx context.Context, arg ListFeedParams) ([]Candidate
 		arg.ViewerScenario,
 		arg.ViewerAcceptsRoom,
 		arg.ViewerRequired,
-		arg.ViewerHabits,
 		arg.District,
+		arg.FilterBudgetMin,
+		arg.FilterBudgetMax,
+		arg.FilterMoveIn,
+		arg.FilterScenario,
 		arg.AfterUpdatedAt,
 		arg.AfterUserID,
+		arg.AfterScore,
 		arg.PageSize,
 	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Candidate{}
+	items := []ListFeedRow{}
 	for rows.Next() {
-		var i Candidate
+		var i ListFeedRow
 		if err := rows.Scan(
-			&i.UserID,
-			&i.SourceVersion,
-			&i.DisplayName,
-			&i.BirthYear,
-			&i.Gender,
-			&i.Occupation,
-			&i.CityID,
-			&i.Districts,
-			&i.BudgetMinRub,
-			&i.BudgetMaxRub,
-			&i.MoveInFrom,
-			&i.MoveInTo,
-			&i.RoommateGender,
-			&i.QuestionnaireVersion,
-			&i.Habits,
-			&i.SearchStatus,
-			&i.ProfileUpdatedAt,
-			&i.SyncedAt,
-			&i.Scenario,
-			&i.AcceptsRoom,
-			&i.UtilitiesRub,
-			&i.DepositRub,
-			&i.PlaceNote,
-			&i.RequiredHabits,
+			&i.Candidate.UserID,
+			&i.Candidate.SourceVersion,
+			&i.Candidate.DisplayName,
+			&i.Candidate.BirthYear,
+			&i.Candidate.Gender,
+			&i.Candidate.Occupation,
+			&i.Candidate.CityID,
+			&i.Candidate.Districts,
+			&i.Candidate.BudgetMinRub,
+			&i.Candidate.BudgetMaxRub,
+			&i.Candidate.MoveInFrom,
+			&i.Candidate.MoveInTo,
+			&i.Candidate.RoommateGender,
+			&i.Candidate.QuestionnaireVersion,
+			&i.Candidate.Habits,
+			&i.Candidate.SearchStatus,
+			&i.Candidate.ProfileUpdatedAt,
+			&i.Candidate.SyncedAt,
+			&i.Candidate.Scenario,
+			&i.Candidate.AcceptsRoom,
+			&i.Candidate.UtilitiesRub,
+			&i.Candidate.DepositRub,
+			&i.Candidate.PlaceNote,
+			&i.Candidate.RequiredHabits,
+			&i.Score,
 		); err != nil {
 			return nil, err
 		}

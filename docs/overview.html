@@ -1,0 +1,1225 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Сожители — функции сервиса и техническая часть</title>
+<style>
+  :root {
+    --bg: #f2f3f5;
+    --card: #ffffff;
+    --text: #1a1a1a;
+    --muted: #6b6f76;
+    --line: #e4e6ea;
+    --accent: #0a8fff;
+    --accent-soft: #e6f3ff;
+    --green: #04a35a;
+    --green-soft: #e3f7ec;
+    --orange: #e57c00;
+    --orange-soft: #fff1de;
+    --red: #e0353b;
+    --red-soft: #fde8e8;
+    --violet: #7a4fe0;
+    --violet-soft: #efe8fd;
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.55 -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code {
+    font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+    font-size: .88em;
+    background: #f1f2f4;
+    border-radius: 6px;
+    padding: 1px 6px;
+  }
+  header.hero {
+    background: var(--card);
+    border-bottom: 1px solid var(--line);
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+  .hero .wrap { padding-top: 40px; padding-bottom: 32px; }
+  .hero h1 { font-size: 40px; line-height: 1.1; margin: 0 0 12px; letter-spacing: -.5px; }
+  .hero p.lead { font-size: 19px; color: #333; max-width: 820px; margin: 0 0 20px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    display: inline-block; padding: 4px 12px; border-radius: 999px;
+    background: #f1f2f4; font-size: 14px; color: #333;
+  }
+  nav.toc {
+    position: sticky; top: 0; z-index: 5;
+    background: rgba(255,255,255,.96);
+    border-bottom: 1px solid var(--line);
+    backdrop-filter: blur(6px);
+  }
+  nav.toc .wrap { display: flex; gap: 4px; overflow-x: auto; padding-top: 8px; padding-bottom: 8px; }
+  nav.toc a {
+    white-space: nowrap; padding: 6px 12px; border-radius: 10px; color: #333; font-size: 15px;
+  }
+  nav.toc a:hover { background: #f1f2f4; text-decoration: none; }
+  main .wrap { padding-top: 28px; padding-bottom: 60px; }
+  section { margin-bottom: 44px; scroll-margin-top: 64px; }
+  h2 { font-size: 30px; margin: 0 0 6px; letter-spacing: -.3px; }
+  h2 + .sub { color: var(--muted); margin: 0 0 20px; }
+  h3 { font-size: 20px; margin: 0 0 8px; }
+  .card {
+    background: var(--card); border-radius: var(--radius);
+    padding: 22px 24px; box-shadow: 0 1px 2px rgba(0,0,0,.04);
+    margin-bottom: 16px;
+  }
+  .grid { display: grid; gap: 16px; }
+  .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  @media (max-width: 900px) { .g3, .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 640px) { .g2, .g3, .g4 { grid-template-columns: 1fr; } .hero h1 { font-size: 30px; } }
+  .grid .card { margin-bottom: 0; }
+  .muted { color: var(--muted); }
+  .small { font-size: 14px; }
+  .stat .num { font-size: 34px; font-weight: 700; line-height: 1.1; }
+  .stat .lbl { color: var(--muted); font-size: 14px; }
+  .stat .was { font-size: 14px; color: var(--muted); margin-top: 6px; }
+  .tag {
+    display: inline-block; font-size: 12px; font-weight: 600; letter-spacing: .2px;
+    padding: 2px 9px; border-radius: 999px; vertical-align: middle;
+  }
+  .t-must { background: var(--red-soft); color: var(--red); }
+  .t-should { background: var(--orange-soft); color: var(--orange); }
+  .t-could { background: var(--green-soft); color: var(--green); }
+  .t-new { background: var(--accent-soft); color: var(--accent); }
+  .t-changed { background: var(--violet-soft); color: var(--violet); }
+  .t-same { background: #f1f2f4; color: #555; }
+  .feature { display: flex; flex-direction: column; gap: 8px; }
+  .feature .head { display: flex; align-items: baseline; gap: 10px; }
+  .feature .n {
+    flex: none; width: 30px; height: 30px; border-radius: 10px; background: #f1f2f4;
+    display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px;
+  }
+  .feature h3 { margin: 0; font-size: 18px; }
+  .feature p { margin: 0; }
+  .feature .why { font-size: 14px; color: var(--muted); }
+  .feature .why b { color: #333; font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 13px; text-transform: uppercase; letter-spacing: .4px; color: var(--muted); font-weight: 600; }
+  tr:last-child td { border-bottom: none; }
+  .table-scroll { overflow-x: auto; }
+  ul.clean { margin: 0; padding-left: 20px; }
+  ul.clean li { margin: 4px 0; }
+  /* Схема архитектуры */
+  .arch { display: grid; gap: 14px; }
+  .arch .row { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+  .node {
+    border-radius: 14px; padding: 12px 16px; text-align: center; min-width: 170px;
+    border: 1px solid var(--line); background: #fafbfc;
+  }
+  .node b { display: block; font-size: 16px; }
+  .node span { font-size: 13px; color: var(--muted); }
+  .node.client { background: var(--accent-soft); border-color: #bfe0ff; }
+  .node.edge { background: var(--orange-soft); border-color: #ffd9a8; }
+  .node.svc { background: var(--green-soft); border-color: #b4e8cc; }
+  .node.db { background: var(--violet-soft); border-color: #d6c7f7; }
+  .arrow { text-align: center; color: var(--muted); font-size: 14px; }
+  /* Путь пользователя */
+  .flow { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+  .flow .step {
+    flex: 1 1 150px; background: #fafbfc; border: 1px solid var(--line); border-radius: 12px;
+    padding: 12px; font-size: 14px;
+  }
+  .flow .step b { display: block; font-size: 15px; margin-bottom: 2px; }
+  .flow .step .k { color: var(--accent); font-weight: 700; font-size: 13px; }
+  .diff-old { color: var(--muted); }
+  .diff-new { font-weight: 600; }
+  .callout {
+    border-left: 4px solid var(--accent); background: var(--accent-soft);
+    padding: 12px 16px; border-radius: 0 12px 12px 0; margin: 12px 0 0;
+  }
+  .callout.warn { border-color: var(--orange); background: var(--orange-soft); }
+  /* Обоснования */
+  details.just {
+    background: var(--card); border-radius: var(--radius); margin-bottom: 10px;
+    box-shadow: 0 1px 2px rgba(0,0,0,.04); scroll-margin-top: 64px;
+  }
+  details.just > summary {
+    list-style: none; cursor: pointer; padding: 16px 22px; display: flex; gap: 12px; align-items: center;
+  }
+  details.just > summary::-webkit-details-marker { display: none; }
+  details.just > summary::after { content: "+"; margin-left: auto; font-size: 22px; color: var(--muted); }
+  details.just[open] > summary::after { content: "–"; }
+  details.just > summary h3 { margin: 0; font-size: 18px; }
+  details.just .body { padding: 0 22px 20px; }
+  details.just .body h4 { margin: 16px 0 6px; font-size: 15px; text-transform: uppercase; letter-spacing: .4px; color: var(--muted); }
+  details.just .body h4:first-child { margin-top: 0; }
+  details.just .body p { margin: 0 0 8px; }
+  .lvl { display: inline-block; min-width: 22px; text-align: center; font-weight: 700; font-size: 12px; border-radius: 6px; padding: 1px 6px; }
+  .lA { background: var(--green-soft); color: var(--green); }
+  .lB { background: var(--accent-soft); color: var(--accent); }
+  .lC { background: var(--orange-soft); color: var(--orange); }
+  .lG { background: #f1f2f4; color: #555; }
+  .alt td:first-child { width: 34%; }
+  .more { font-size: 14px; }
+  footer { color: var(--muted); font-size: 14px; text-align: center; padding: 24px 0 40px; }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <h1>Сожители</h1>
+    <p class="lead">Сервис поиска соседа для совместной аренды. Человек заполняет анкету об условиях и
+      бытовых привычках, видит подходящих людей и свободные места с явными совпадениями и различиями,
+      а контактами обменивается только по взаимному согласию.</p>
+    <div class="chips">
+      <span class="chip">Go · 3 сервиса</span>
+      <span class="chip">PostgreSQL · база на сервис</span>
+      <span class="chip">Keycloak (OIDC)</span>
+      <span class="chip">Next.js</span>
+      <span class="chip">Expo / React Native</span>
+      <span class="chip">OpenAPI</span>
+      <span class="chip">Docker Compose</span>
+    </div>
+  </div>
+</header>
+
+<nav class="toc">
+  <div class="wrap">
+    <a href="#idea">Идея</a>
+    <a href="#path">Путь пользователя</a>
+    <a href="#features">Функции</a>
+    <a href="#justification">Обоснование</a>
+    <a href="#admin">Админка и эксперимент</a>
+    <a href="#usecases">Диаграмма</a>
+    <a href="#arch">Архитектура</a>
+    <a href="#data">Данные и API</a>
+    <a href="#security">Безопасность</a>
+    <a href="#quality">Надёжность и тесты</a>
+    <a href="#clients">Клиенты и запуск</a>
+    <a href="#changes">Что изменилось</a>
+  </div>
+</nav>
+
+<main>
+<div class="wrap">
+
+<!-- ================= ИДЕЯ ================= -->
+<section id="idea">
+  <h2>Идея и сегменты</h2>
+  <p class="sub">Для кого сервис и какую проблему решает.</p>
+  <div class="grid g2">
+    <div class="card">
+      <span class="tag t-same">Сегмент 1 · сценарий <code>pair</code></span>
+      <h3 style="margin-top:10px">Ищу соседа, чтобы вместе снять квартиру</h3>
+      <p class="muted">Указывает бюджет на человека, город, районы, сроки заселения и привычки.
+        Видит других людей с совместимыми условиями. Может отметить, что готов заехать в уже снятую
+        квартиру — тогда видит и свободные места.</p>
+    </div>
+    <div class="card">
+      <span class="tag t-new">Сегмент 2 · сценарий <code>room_offer</code></span>
+      <h3 style="margin-top:10px">Уже снимаю и ищу жильца на свободное место</h3>
+      <p class="muted">Заполняет карточку места: аренда за место, коммунальные, залог, описание.
+        Карточка показывает сумму «при заселении» и «в месяц». Откликаются люди из сегмента 1,
+        готовые к свободному месту.</p>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Проблема из исследования</h3>
+    <ul class="clean">
+      <li>Сведения о кандидатах разрознены и несравнимы: каждому приходится задавать одни и те же вопросы.</li>
+      <li>Бытовые ожидания (уборка, гости, сон, шум) обсуждаются уже после заселения, когда конфликт возник.</li>
+      <li>Объявления неактуальны: человек уже нашёл соседа, а анкета продолжает висеть.</li>
+      <li>Неуютно начинать общение с незнакомцем, о котором мало известно.</li>
+    </ul>
+    <div class="callout"><b>Гипотеза:</b> если человек видит условия и бытовые привычки кандидата в одинаковом
+      структурированном виде, с явными совпадениями и различиями, ему проще решить, продолжать ли
+      общение, и заранее обсудить различия.</div>
+  </div>
+</section>
+
+<!-- ================= ПУТЬ ================= -->
+<section id="path">
+  <h2>Путь пользователя</h2>
+  <p class="sub">От входа до договорённостей о быте.</p>
+  <div class="card">
+    <div class="flow">
+      <div class="step"><span class="k">1</span><b>Вход</b>Почта и пароль на странице Keycloak</div>
+      <div class="step"><span class="k">2</span><b>Сценарий</b>Ищу соседа или сдаю свободное место</div>
+      <div class="step"><span class="k">3</span><b>Анкета</b>Условия + 11 вопросов о привычках</div>
+      <div class="step"><span class="k">4</span><b>Контакт</b>Telegram или ВКонтакте — скрыт от всех</div>
+      <div class="step"><span class="k">5</span><b>Выдача</b>Только совместимые кандидаты, фильтр по району</div>
+      <div class="step"><span class="k">6</span><b>Карточка</b>Различия первыми, затем совпадения</div>
+      <div class="step"><span class="k">7</span><b>Запрос</b>Контакты раскрываются после принятия</div>
+      <div class="step"><span class="k">8</span><b>Договорённости</b>Уборка, гости, шум, платежи, въезд</div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= ФУНКЦИИ ================= -->
+<section id="features">
+  <h2>Функции сервиса</h2>
+  <p class="sub">Номера — из приоритизации MoSCoW (26 функций). Реализованы все Must и Should и первая
+    функция Could. Под каждой функцией — коротко, зачем она нужна; развёрнутые аргументы —
+    в разделе <a href="#justification">«Обоснование функций»</a>.</p>
+
+  <div class="grid g2">
+
+    <div class="card feature">
+      <div class="head"><span class="n">1</span><h3>Выбор сценария поиска</h3><span class="tag t-must">Must</span></div>
+      <p>Первый блок анкеты: «ищу соседа» (<code>pair</code>) или «сдаю свободное место» (<code>room_offer</code>).</p>
+      <p class="why"><b>Зачем:</b> у двух сегментов разные данные и разные пары в выдаче; без выбора нельзя обслужить оба.</p>
+    </div>
+
+    <div class="card feature">
+      <div class="head"><span class="n">2</span><h3>Личный профиль</h3><span class="tag t-must">Must</span></div>
+      <p>Вход через Keycloak, своя анкета доступна только владельцу.</p>
+      <p class="why"><b>Зачем:</b> анкета, контакт и согласие на раскрытие должны принадлежать конкретному человеку.</p>
+    </div>
+
+    <div class="card feature">
+      <div class="head"><span class="n">3</span><h3>Анкета привычек</h3><span class="tag t-must">Must</span></div>
+      <p>11 вопросов с 2–3 вариантами: курение, животные, посуда, уборка, гости, сон, общие покупки,
+        общение, <b>шум</b>, <b>работа из дома</b>, <b>личное пространство</b>. Любой вопрос можно отметить обязательным.</p>
+      <p class="why"><b>Зачем:</b> бытовые различия — ядро гипотезы H3; варианты вместо свободного текста делают ответы сравнимыми.</p>
+    </div>
+
+    <div class="card feature">
+      <div class="head"><span class="n">4</span><h3>Бюджет, район, сроки</h3><span class="tag t-must">Must</span></div>
+      <p>Город из справочника (1117 городов), бюджет «от — до» без коммунальных, сроки заселения «с — по», районы текстом.</p>
+      <p class="why"><b>Зачем:</b> это главные причины отказа в интервью; по ним выдача отсеивает заведомо неподходящих.</p>
+    </div>
+
+    <div class="card feature">
+      <div class="head"><span class="n">5</span><h3>Карточка квартиры</h3><span class="tag t-must">Must</span></div>
+      <p>Для свободного места: аренда за место, коммунальные, залог, описание. Показ «при заселении» и «в месяц».</p>
+      <p class="why"><b>Зачем:</b> гипотеза H2 — непрозрачные расходы мешают решению; сегменту 2 нужна единая карточка места.</p>
+    </div>
+
+    <div class="card feature">
+      <div class="head"><span class="n">6</span><h3>Создание и редактирование анкеты</h3><span class="tag t-must">Must</span></div>
+      <p>Одна форма в web и mobile; проверка диапазонов, совершеннолетия, запрет ссылок и контактов в тексте.</p>
+      <p class="why"><b>Зачем:</b> условия и привычки меняются; пустые анкеты были причиной отказа от контакта.</p>
+    </div>
+
+    <div class="card feature">
+      <div class="head"><span class="n">7</span><h3>Каталог людей и свободных мест</h3><span class="tag t-must">Must</span></div>
+      <p>Выдача кандидатов, прошедших обязательные условия, сортировка по свежести анкеты.</p>
+      <p class="why"><b>Зачем:</b> без списка нельзя дойти до карточки и запроса; свежесть борется с неактуальными объявлениями.</p>
+    </div>
+
+    <div class="card feature">
+      <div class="head"><span class="n">8</span><h3>Фильтры по основным ограничениям</h3><span class="tag t-must">Must</span></div>
+      <p>Один город, пересекающиеся бюджет и сроки, допустимый пол, совместимые сценарии, одинаковые
+        ответы на обязательные вопросы (в обе стороны), фильтр по району.</p>
+      <p class="why"><b>Зачем:</b> не тратить время на переписку с теми, кто не подходит по жёстким условиям.</p>
+    </div>
+
+    <div class="card feature">
+      <div class="head"><span class="n">9</span><h3>Единые карточки</h3><span class="tag t-must">Must</span></div>
+      <p>У всех кандидатов одинаковый состав сведений и одинаковый вид.</p>
+      <p class="why"><b>Зачем:</b> разный состав сведений и длинные рассказы мешали сравнению.</p>
+    </div>
+
+    <div class="card feature">
+      <div class="head"><span class="n">10</span><h3>Совпадения и различия</h3><span class="tag t-must">Must</span></div>
+      <p>Различия показываются первыми; если кандидат не ответил — «не с чем сравнить» и подсказка, что уточнить при знакомстве.</p>
+      <p class="why"><b>Зачем:</b> это и есть проверяемое решение — человек сразу видит, о чём договариваться.</p>
+    </div>
+
+    <div class="card feature">
+      <div class="head"><span class="n">11</span><h3>Общение по взаимному согласию</h3><span class="tag t-must">Must</span></div>
+      <p>Запрос на контакт: отправить, принять, отклонить. Контакт виден только после принятия; все обращения на одной странице.</p>
+      <p class="why"><b>Зачем:</b> безопасность и действие с ценой — по нему измеряется интерес к кандидату.</p>
+    </div>
+
+    <div class="card feature">
+      <div class="head"><span class="n">12</span><h3>Скрытие и закрытие предложения</h3><span class="tag t-must">Must</span></div>
+      <p>Статусы анкеты: «ищу», «пауза», «сосед найден».</p>
+      <p class="why"><b>Зачем:</b> неактуальные объявления названы в интервью; запросы «в пустоту» искажают измерения.</p>
+    </div>
+
+    <div class="card feature">
+      <div class="head"><span class="n">13</span><h3>Жалобы, блокировка, модерация</h3><span class="tag t-must">Must</span></div>
+      <p>Блокировка в обе стороны (скрывает уже раскрытые контакты), жалоба с причиной, очередь жалоб в админке.</p>
+      <p class="why"><b>Зачем:</b> защита от навязчивых запросов, посредников и мошенников.</p>
+    </div>
+
+    <div class="card feature">
+      <div class="head"><span class="n">14</span><h3>Сбор данных о выборе</h3><span class="tag t-must">Must</span></div>
+      <p>Просмотры карточек, запросы и ответы фиксируются в базах сервисов; сводка — скриптом <code>metrics</code>, опросы — <code>experiment</code>.</p>
+      <p class="why"><b>Зачем:</b> без данных гипотезу нельзя ни подтвердить, ни опровергнуть.</p>
+    </div>
+
+    <div class="card feature">
+      <div class="head"><span class="n">15</span><h3>Избранное и статусы</h3><span class="tag t-should">Should</span></div>
+      <p>Вкладка «Избранное» на странице кандидатов, рядом — статус общения с каждым.</p>
+      <p class="why"><b>Зачем:</b> пользователи держат несколько вариантов одновременно и теряют, с кем на каком этапе.</p>
+    </div>
+
+    <div class="card feature">
+      <div class="head"><span class="n">16</span><h3>Фиксация договорённостей</h3><span class="tag t-should">Should</span></div>
+      <p>После обмена контактами пара записывает договорённости по темам: уборка, гости, шум, платежи, въезд.</p>
+      <p class="why"><b>Зачем:</b> бытовые ожидания обсуждались слишком поздно; запись закрепляет их до заселения.</p>
+    </div>
+
+    <div class="card feature">
+      <div class="head"><span class="n">17</span><h3>Калькулятор долей расходов</h3><span class="tag t-could">Could</span></div>
+      <p>В теме «Платежи»: число жильцов (2–8) и общие расходы в месяц → доля каждого в целых рублях,
+        сумма долей равна итогу. Расчёт вставляется текстом в договорённость.</p>
+      <p class="why"><b>Зачем:</b> история S2-04b — «чтобы избежать споров» о деньгах. Допущение: доли равные.</p>
+    </div>
+
+    <div class="card feature">
+      <div class="head"><span class="n">18–26</span><h3>Не реализовано</h3><span class="tag t-same">Could / Won't</span></div>
+      <p>Уведомления, рекомендации, встроенный чат (18–20) — при наличии ресурсов. 21–26, в том числе
+        совместный поиск и бронирование квартиры, — исключены из релиза.</p>
+      <p class="why"><b>Зачем так:</b> не проверяют гипотезу и требуют новой инфраструктуры.</p>
+    </div>
+
+  </div>
+</section>
+
+<!-- ================= ОБОСНОВАНИЕ ================= -->
+<section id="justification">
+  <h2>Обоснование функций</h2>
+  <p class="sub">По каждой функции: какую проблему она решает и чем это подтверждено, почему сделано
+    именно так, какие варианты отклонены и что пока остаётся допущением. Нажмите на функцию, чтобы раскрыть.</p>
+
+  <div class="grid g2">
+    <div class="card">
+      <h3>Откуда аргументы</h3>
+      <ul class="clean small">
+        <li><b>Интервью</b> — 5 респондентов. И1, И2 — сегмент 1 (вместе снять квартиру); И3, И5 — сегмент 2
+          (сосед в уже снятую квартиру); И4 — пара, ищет квартиру для себя, вне сегментов.</li>
+        <li><b>Документ исследования</b> — гипотезы H1–H5, JTBD и выводы по каждой гипотезе.</li>
+        <li><b>USM</b> двух сегментов (коды историй S1-…, S2-…) и <b>приоритизация MoSCoW</b>.</li>
+        <li><b>MVP.pdf</b> — сценарий эксперимента и пороги; <b>лекция «MVP и ценность»</b>.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Уровни подтверждения</h3>
+      <ul class="clean small">
+        <li><span class="lvl lA">A</span> проблему назвали оба респондента сегмента 1 (И1 и И2)</li>
+        <li><span class="lvl lB">B</span> проблему назвал один респондент сегмента 1</li>
+        <li><span class="lvl lC">C</span> только сегмент 2 (И3, И5): для сегмента 2 это прямое свидетельство, для сегмента 1 — допущение</li>
+        <li><span class="lvl lG">Г</span> в интервью нет: следует из гипотезы, задания или нужно для эксперимента</li>
+      </ul>
+      <p class="small muted" style="margin:8px 0 0">Выборка качественная — долей и процентов из неё не выводим. Интервью
+        подтверждают проблемы; что решение их устраняет, проверяет эксперимент.</p>
+    </div>
+  </div>
+
+  <!-- 1 -->
+  <details class="just" id="j-1">
+    <summary><span class="n">1</span><h3>Выбор сценария поиска</h3><span class="tag t-must">Must</span></summary>
+    <div class="body">
+      <h4>Почему функция есть</h4>
+      <p>В интервью два разных опыта. И1 и И2 искали человека, чтобы <i>вместе</i> снять квартиру: у них ещё нет
+        жилья, есть только бюджет и срок. И3 и И5 уже жили в квартире и искали человека на свободную комнату:
+        у них есть конкретная аренда, коммунальные, правила. У этих людей разные данные о себе и разные
+        вопросы к кандидату, поэтому одна и та же анкета обоих не обслужит. <span class="lvl lA">A</span> для С1,
+        <span class="lvl lC">C</span> для С2.</p>
+      <h4>Почему именно так</h4>
+      <ul class="clean">
+        <li><b>Одно поле в анкете</b>, а не два разных типа аккаунта: человек может сменить сценарий (снял квартиру
+          вдвоём, сосед уехал — теперь сдаёт место) без новой регистрации.</li>
+        <li><b>Кто кого видит:</b> «ищу соседа» ↔ «ищу соседа»; свободное место видят только люди из С1, которые
+          отметили «готов заехать в уже снятую квартиру». Два свободных места друг другу не показываются —
+          им нечего предложить друг другу.</li>
+        <li>Без отметки «готов к свободному месту» у предложений С2 не было бы откликающихся: на карте USM у шага
+          «Получить отклики» не было второй стороны (поэтому добавлена история S1-05c).</li>
+      </ul>
+      <h4>Отклонённые варианты</h4>
+      <table class="alt">
+        <tr><td>Отдельный каталог комнат</td><td>Превратил бы сервис в доску объявлений о жилье — это Won't №26: «сервис подбирает соседа, а не жильё».</td></tr>
+        <tr><td>Только сегмент 1, как в первой части</td><td>Годилось для проверки одной гипотезы в MVP; в продуктовом релизе USM построена для обоих сегментов.</td></tr>
+      </table>
+      <h4>Допущение</h4>
+      <p>S1-05c: в интервью не спрашивали, готов ли человек из С1 заехать в уже снятую квартиру. Это нужно
+        уточнить в следующих интервью.</p>
+    </div>
+  </details>
+
+  <!-- 2 -->
+  <details class="just" id="j-2">
+    <summary><span class="n">2</span><h3>Личный профиль</h3><span class="tag t-must">Must</span></summary>
+    <div class="body">
+      <h4>Почему функция есть</h4>
+      <p>Своей пользовательской проблемы вход не решает <span class="lvl lG">Г</span>, но без него не работают
+        остальные функции: анкета, контакт и согласие на обмен контактами должны принадлежать конкретному
+        человеку. В приоритизации профиль — основа для №6, №12 и №15: вернуться к поиску, поддерживать
+        анкету актуальной, хранить избранное.</p>
+      <h4>Почему именно так</h4>
+      <ul class="clean">
+        <li><b>Готовый Keycloak, а не своя регистрация:</b> в сервисах нет кода, работающего с паролями, и своей
+          криптографии — меньше способов ошибиться в самом опасном месте.</li>
+        <li><b>Только почта и пароль:</b> минимум для входа; соцсети как способ входа не нужны — страницу в
+          соцсети респонденты и так показывали друг другу сами (И1, И2, И3).</li>
+        <li><b>Своя анкета видна только владельцу</b> по адресу <code>/me/…</code>; другие видят карточку в
+          выдаче, но не сырую анкету.</li>
+      </ul>
+      <h4>Отклонённые варианты</h4>
+      <table class="alt">
+        <tr><td>Без входа</td><td>Тогда контакт пришлось бы показывать всем — нарушается взаимное согласие (№11).</td></tr>
+        <tr><td>Вход по телефону / Госуслугам</td><td>Это ближе к верификации личности (Won't №21): исследование не установило, что она нужна.</td></tr>
+      </table>
+    </div>
+  </details>
+
+  <!-- 3 -->
+  <details class="just" id="j-3">
+    <summary><span class="n">3</span><h3>Анкета бытовых привычек</h3><span class="tag t-must">Must</span></summary>
+    <div class="body">
+      <h4>Почему функция есть</h4>
+      <p>Главная найденная проблема: деньги, район и сроки обсуждали до заселения, а уборку, гостей и шум —
+        после, когда неудобства уже возникли (И1, И2, И3) <span class="lvl lA">A</span>. И1 прямо говорил, что
+        при первом поиске не понимал, какие вопросы задавать, и значение уборки, гостей, покупок и режима
+        осознал позже <span class="lvl lB">B</span>. Анкета задаёт эти вопросы за человека заранее.</p>
+      <h4>Почему именно эти 11 вопросов</h4>
+      <div class="table-scroll">
+      <table>
+        <tr><th>Вопрос</th><th>Что в интервью</th><th>Уровень</th></tr>
+        <tr><td>Курение</td><td>Спрашивали у кандидатов и обсуждали до заселения (И1, И2, И3)</td><td><span class="lvl lA">A</span></td></tr>
+        <tr><td>Животные</td><td>Выяснял у каждого кандидата (И1)</td><td><span class="lvl lB">B</span></td></tr>
+        <tr><td>Посуда</td><td>Сосед оставлял посуду до утра (И1); претензии к посуде у И3 и И5</td><td><span class="lvl lB">B</span> + С2</td></tr>
+        <tr><td>Уборка</td><td>Через месяц уборка оказалась на одном человеке (И2, И3); помогло чередование (И1)</td><td><span class="lvl lA">A</span></td></tr>
+        <tr><td>Гости</td><td>Гости без предупреждения шумели до двух ночи (И2, И3)</td><td><span class="lvl lA">A</span></td></tr>
+        <tr><td>Сон</td><td>Мешал поздний режим соседа (И2, И3), договорённость о ночном шуме (И1)</td><td><span class="lvl lA">A</span></td></tr>
+        <tr><td>Общие покупки</td><td>Покупал общее несколько раз один (И1); спор, общая ли бытовая химия (И2)</td><td><span class="lvl lA">A</span></td></tr>
+        <tr><td>Общение</td><td>Ждали соседа-друга, получили закрытого и приняли это (И1, И2, И3)</td><td><span class="lvl lA">A</span></td></tr>
+        <tr><td>Шум</td><td>Ночной шум (И1, И2, И3); И2 не написал кандидату, опасаясь музыки по ночам</td><td><span class="lvl lA">A</span></td></tr>
+        <tr><td>Личное пространство</td><td>Уважение личного пространства стало главным требованием (И1); И5 было некомфортно с посторонним в общих помещениях</td><td><span class="lvl lB">B</span> + С2</td></tr>
+        <tr><td>Работа из дома</td><td>В интервью не встречалась; входит в формулировку гипотезы H3 и JTBD исследования</td><td><span class="lvl lG">Г</span></td></tr>
+      </table>
+      </div>
+      <p class="small muted">Не включена «температура в квартире» — только И5, давний опыт без мессенджеров.</p>
+      <h4>Почему именно так</h4>
+      <ul class="clean">
+        <li><b>Варианты ответа, а не свободный текст:</b> разный состав и объём сведений в объявлениях мешал
+          сравнивать (И1, И2). Текст «о себе» воспроизвёл бы эту проблему.</li>
+        <li><b>2–3 варианта без шкал и весов:</b> минимум, который можно сравнить «совпало / различается».
+          Шкала «от 1 до 10» дала бы мнимую точность.</li>
+        <li><b>Отметка «обязательно»:</b> у некоторых условий нет компромисса — И3 искала только девушку и
+          некурящую. Пожелания же не исключают кандидата, а показываются в карточке (как записано в MoSCoW).</li>
+        <li><b>Вопросы хранятся как данные с версией:</b> добавление вопросов v2 не потребовало менять контракт и
+          Matching; ответы v1 сравниваются с v2 по общим вопросам (ADR-0011).</li>
+      </ul>
+      <h4>Отклонённые варианты</h4>
+      <table class="alt">
+        <tr><td>Подробная анкета на 30+ вопросов</td><td>Выше порог заполнения; темы без свидетельств не добавляли.</td></tr>
+        <tr><td>Процент совместимости</td><td>Won't №23: нет оснований выдавать числовую точность, пока полезность критериев не проверена.</td></tr>
+      </table>
+      <h4>Ограничение</h4>
+      <p>Формулировки вариантов — авторское решение, в исследовании их нет; не проверено и то, что люди честно
+        ответят о своих привычках. Меняются созданием новой версии анкеты.</p>
+    </div>
+  </details>
+
+  <!-- 4 -->
+  <details class="just" id="j-4">
+    <summary><span class="n">4</span><h3>Бюджет, район, сроки</h3><span class="tag t-must">Must</span></summary>
+    <div class="body">
+      <h4>Почему функция есть</h4>
+      <p>Это прямые причины отказа от кандидатов, и их выясняли у каждого заново:</p>
+      <ul class="clean">
+        <li><b>Бюджет</b> — от одного кандидата отказались из-за более высокого бюджета (И1); с другим по-разному
+          поняли сумму: один имел в виду 15 тыс. с коммунальными, другой без (И2). <span class="lvl lA">A</span></li>
+        <li><b>Сроки</b> — у обоих жёсткий срок: заселиться к сентябрю (И1, И2). <span class="lvl lA">A</span></li>
+        <li><b>Район</b> — отказ, потому что дорога до вуза заняла бы около часа (И1). <span class="lvl lB">B</span></li>
+        <li><b>Город</b> — оба искали соседа в городе, куда переехали учиться. <span class="lvl lA">A</span></li>
+      </ul>
+      <h4>Почему именно так</h4>
+      <ul class="clean">
+        <li><b>Бюджет «от — до» на человека, явно без коммунальных:</b> формулировка снимает именно то
+          недопонимание, что описал И2.</li>
+        <li><b>Сроки диапазоном:</b> одна дата слишком сужает круг поиска (так записано в MoSCoW); совпадение —
+          пересечение диапазонов.</li>
+        <li><b>Город из справочника (1117 городов)</b>, а не текстом: для точного фильтра «один город» нужно
+          одинаковое написание.</li>
+        <li><b>Район свободным текстом с поиском по подстроке:</b> справочник районов для тысячи городов — отдельная
+          большая работа без свидетельств, что она нужна.</li>
+        <li><b>Пол и предпочтение по полу соседа:</b> И3 было «страшно и некомфортно» жить с мужчиной
+          <span class="lvl lC">C</span>; условие безопасности, поэтому проверяется в обе стороны.</li>
+      </ul>
+    </div>
+  </details>
+
+  <!-- 5 -->
+  <details class="just" id="j-5">
+    <summary><span class="n">5</span><h3>Карточка квартиры (сегмент 2)</h3><span class="tag t-must">Must</span></summary>
+    <div class="body">
+      <h4>Почему функция есть</h4>
+      <p>И3 кандидаты раз за разом спрашивали сумму коммунальных, залог и возможность просмотра; она устала
+        отвечать одно и то же и стала копировать готовый текст (гипотеза H5) <span class="lvl lC">C</span>.
+        Без карточки места сегмент 2 вообще не может участвовать в сервисе.</p>
+      <h4>Почему именно так</h4>
+      <ul class="clean">
+        <li><b>Аренда за место, коммунальные, залог, описание</b> — ровно то, о чём спрашивали И3 и что
+          уточнял у владельцев И4.</li>
+        <li><b>Две суммы: «при заселении» и «в месяц».</b> И1 не учёл залог и покупки для квартиры, в первый месяц
+          пришлось просить денег у родителей; И4 отдельно считал первый месяц и депозит (гипотеза H2).</li>
+        <li><b>Аренда указывается за место</b>, а не за всю квартиру: так её можно сравнить с бюджетом человека из С1,
+          который тоже указан на человека.</li>
+      </ul>
+      <h4>Почему только минимальная карточка</h4>
+      <p>H5 подтверждена частично и на одном интервью, поэтому в Must — только то, без чего сегмент 2 не работает.
+        Расчёт долей вынесен в Could (№17).</p>
+      <h4>Отклонённые варианты</h4>
+      <table class="alt">
+        <tr><td>Фотографии квартиры</td><td>Нужны хранилище файлов и модерация изображений; свидетельство о фото одно (И3 указывала фото в объявлении). Отложено до результатов эксперимента.</td></tr>
+        <tr><td>Карта, адрес</td><td>Адрес — персональные данные до знакомства; достаточно района.</td></tr>
+      </table>
+    </div>
+  </details>
+
+  <!-- 6 -->
+  <details class="just" id="j-6">
+    <summary><span class="n">6</span><h3>Создание и редактирование анкеты</h3><span class="tag t-must">Must</span></summary>
+    <div class="body">
+      <h4>Почему функция есть</h4>
+      <p>Требования к соседу менялись по ходу поиска у всех троих (И1, И2, И3): дружба стала необязательной,
+        на первое место вышли оплата вовремя и тишина <span class="lvl lA">A</span>. Анкету надо уметь исправить.</p>
+      <h4>Почему именно так</h4>
+      <ul class="clean">
+        <li><b>Все поля обязательны:</b> И1 не написал кандидату с подходящим бюджетом, потому что профиль был пустым,
+          а объявление — из одного предложения <span class="lvl lB">B</span>.</li>
+        <li><b>Запрет ссылок, <code>@</code>, номеров в тексте:</b> иначе контакт можно опубликовать в обход
+          взаимного согласия, и пропадает измеряемое действие «запрос на контакт».</li>
+        <li><b>Возраст от 18 лет:</b> упрощает правовые вопросы обработки данных.</li>
+        <li><b>Одна форма в web и mobile</b> с одной логикой проверки на сервере — правила не расходятся.</li>
+      </ul>
+    </div>
+  </details>
+
+  <!-- 7 -->
+  <details class="just" id="j-7">
+    <summary><span class="n">7</span><h3>Каталог людей и свободных мест</h3><span class="tag t-must">Must</span></summary>
+    <div class="body">
+      <h4>Почему функция есть</h4>
+      <p>Респонденты искали на нескольких площадках сразу (знакомые, чаты Telegram, группы ВК, Авито); И2
+        переписывался с 4–5 людьми на разных площадках, И1 — примерно с десятью <span class="lvl lA">A</span>.
+        Без каталога нельзя дойти до карточки и запроса.</p>
+      <h4>Почему именно так</h4>
+      <ul class="clean">
+        <li><b>В выдаче только прошедшие обязательные условия</b> (№8) — не надо листать заведомо неподходящих.</li>
+        <li><b>Сортировка по свежести анкеты:</b> встречались уже закрытые объявления, одному и тому же человеку
+          писали повторно на другой площадке (И1, И2, И4) <span class="lvl lA">A</span>.</li>
+        <li><b>Не сортировка по совместимости:</b> автоматическое ранжирование — отдельная гипотеза (Could №19), а
+          история S1-05b — «самостоятельно находить людей».</li>
+        <li><b>Число совпадений видно, но не ранжирует</b> — иначе мы бы решали за человека, что важнее.</li>
+      </ul>
+      <h4>Отклонённые варианты</h4>
+      <table class="alt">
+        <tr><td>Импорт объявлений с других площадок</td><td>Won't №24: сложная интеграция; не установлено, что объединение решит проблему (вывод по H4).</td></tr>
+      </table>
+    </div>
+  </details>
+
+  <!-- 8 -->
+  <details class="just" id="j-8">
+    <summary><span class="n">8</span><h3>Фильтры по основным ограничениям</h3><span class="tag t-must">Must</span></summary>
+    <div class="body">
+      <h4>Почему функция есть</h4>
+      <p>Отказы из-за бюджета и района (И1), недопонимание бюджета (И2), жёсткий срок (И1, И2); И3 писали мужчины,
+        хотя в объявлении было указано, что ищет девушку <span class="lvl lC">C</span>. Фильтр отсекает такие
+        варианты до переписки.</p>
+      <h4>Почему именно так</h4>
+      <ul class="clean">
+        <li><b>Обязательные условия применяются автоматически</b>, а не ручными галочками: город, пересечение бюджета и
+          сроков, пол, сценарий.</li>
+        <li><b>Проверка в обе стороны:</b> кандидат должен подходить мне, а я — ему. Иначе одна сторона получит
+          запросы, которые точно отклонит (как И3).</li>
+        <li><b>Обязательный вопрос исключает только при известном разном ответе.</b> Не ответивший (например, с
+          анкетой v1) остаётся с пометкой «не с чем сравнить» — иначе после обновления анкеты выдача опустела бы.</li>
+        <li><b>Район — необязательный фильтр по подстроке</b>, потому что район — свободный текст.</li>
+      </ul>
+    </div>
+  </details>
+
+  <!-- 9 -->
+  <details class="just" id="j-9">
+    <summary><span class="n">9</span><h3>Единые карточки</h3><span class="tag t-must">Must</span></summary>
+    <div class="body">
+      <h4>Почему функция есть</h4>
+      <p>Где-то в объявлении только возраст и бюджет, где-то длинный рассказ о себе; сведения держали в
+        переписках, в голове, на скриншотах, путали бюджеты, районы и даты (И1, И2) <span class="lvl lA">A</span>.</p>
+      <h4>Почему именно так</h4>
+      <ul class="clean">
+        <li><b>Одинаковый состав и порядок полей у всех</b> — сравнивать можно взглядом, без перечитывания.</li>
+        <li><b>Состав карточки</b> — то, что респонденты знали до первого сообщения и что побуждало написать: имя,
+          возраст, учёба или работа, бюджет, сроки, район (И1, И2).</li>
+        <li><b>Нет текста «о себе»:</b> он возвращает несравнимость и позволяет обойти запрос на контакт.</li>
+      </ul>
+    </div>
+  </details>
+
+  <!-- 10 -->
+  <details class="just" id="j-10">
+    <summary><span class="n">10</span><h3>Совпадения и различия</h3><span class="tag t-must">Must</span></summary>
+    <div class="body">
+      <h4>Почему функция есть</h4>
+      <p>У разных кандидатов заново выясняли бюджет, дату, учёбу, курение, животных, районы; когда переписок
+        стало больше десяти, это утомляло (И1, И2) <span class="lvl lA">A</span>. Это ядро гипотезы: заметить
+        несовпадения до совместной жизни. Само решение респондентам не показывали — <span class="lvl lG">Г</span>,
+        его и проверяет эксперимент.</p>
+      <h4>Почему именно так</h4>
+      <ul class="clean">
+        <li><b>Различия показываются первыми</b> — как повестка разговора до заселения: именно эти темы
+          респонденты откладывали на потом.</li>
+        <li><b>«Не с чем сравнить» и подсказка, что уточнить:</b> И1 не знал, какие вопросы задавать; пробел в анкете
+          кандидата тоже повод для вопроса (история S1-08b).</li>
+        <li><b>Простое «совпадает / различается» по коду ответа</b>, без весов и процентов — Won't №23.</li>
+      </ul>
+    </div>
+  </details>
+
+  <!-- 11 -->
+  <details class="just" id="j-11">
+    <summary><span class="n">11</span><h3>Общение по взаимному согласию</h3><span class="tag t-must">Must</span></summary>
+    <div class="body">
+      <h4>Почему функция есть</h4>
+      <p>Нужен переход от просмотра к знакомству. При этом людям неуютно с незнакомцами: И3 не ответила парню,
+        который не представился, сразу попросил фото и предложил заселиться в тот же день <span class="lvl lC">C</span>.</p>
+      <h4>Почему именно так</h4>
+      <ul class="clean">
+        <li><b>Контакт раскрывается только после принятия запроса</b> — второй человек решает сам, хочет ли он
+          общаться.</li>
+        <li><b>Обмен взаимный:</b> отправить и принять запрос может только тот, кто указал свой контакт.</li>
+        <li><b>Telegram или ВК вместо своего чата:</b> перед решением респонденты смотрели профиль Telegram и
+          страницу ВК, и этого было достаточно (И1, И2, И3) <span class="lvl lA">A</span>.</li>
+        <li><b>Все обращения на одной странице</b> — входящие и исходящие запросы с их статусом.</li>
+        <li><b>Запрос — действие с ценой</b>: человек показывает свой контакт. По нему видно реальный интерес, в отличие от простого просмотра.</li>
+        <li><b>Не больше 20 запросов в сутки</b> — защита от массового сбора контактов.</li>
+      </ul>
+      <h4>Отклонённые варианты</h4>
+      <table class="alt">
+        <tr><td>Показывать контакт сразу в карточке</td><td>Контакт раскрывается без согласия владельца, пропадает измеряемое действие.</td></tr>
+        <tr><td>Встроенный чат</td><td>Could №20: удобнее, но требует хранения переписки, модерации и уведомлений; на старте достаточно безопасного перехода во внешний мессенджер.</td></tr>
+      </table>
+    </div>
+  </details>
+
+  <!-- 12 -->
+  <details class="just" id="j-12">
+    <summary><span class="n">12</span><h3>Скрытие и закрытие предложения</h3><span class="tag t-must">Must</span></summary>
+    <div class="body">
+      <h4>Почему функция есть</h4>
+      <p>Встречались уже закрытые предложения, некоторые квартиры уже были сданы, хотя объявления висели (И1, И2,
+        И4) <span class="lvl lA">A</span>. Запросы «в пустоту» тратят время и искажают долю ответов.</p>
+      <h4>Почему именно так</h4>
+      <ul class="clean">
+        <li><b>Три статуса: «ищу», «пауза», «сосед найден».</b> Пауза — временно (уехал на каникулы), «найден» —
+          поиск завершён (истории S1-12b, S2-12b). Это разные события, и «найден» — ещё и результат поиска.</li>
+        <li><b>Одно поле анкеты</b>, без удаления анкеты: человек может вернуться к поиску, не заполняя всё заново.</li>
+      </ul>
+    </div>
+  </details>
+
+  <!-- 13 -->
+  <details class="just" id="j-13">
+    <summary><span class="n">13</span><h3>Жалобы, блокировка, модерация</h3><span class="tag t-must">Must</span></summary>
+    <div class="body">
+      <h4>Почему функция есть</h4>
+      <p>Сервис сводит незнакомых людей. И3 писали мужчины вопреки объявлению, один сразу просил фото
+        <span class="lvl lC">C</span>; И2 встречал на Авито посредников <span class="lvl lB">B</span>; И5 часто
+        отвечали риэлторы. В первой части от злоупотреблений защищал только суточный лимит; в приоритизации
+        защита добавлена в Must как минимальная мера безопасности.</p>
+      <h4>Почему именно так</h4>
+      <ul class="clean">
+        <li><b>Блокировка в обе стороны:</b> запрещает новые запросы пары, отклоняет ожидающие и скрывает уже
+          раскрытые контакты — иначе заблокированный продолжал бы видеть мой Telegram.</li>
+        <li><b>Жалоба с причиной + ручное рассмотрение:</b> пользователей мало, а автоматическая блокировка по жалобам
+          позволила бы «заваливать» неугодных ложными жалобами.</li>
+        <li><b>До 10 жалоб в сутки и одна открытая жалоба на человека</b> — защита от злоупотребления самими жалобами.</li>
+      </ul>
+      <h4>Отклонённые варианты</h4>
+      <table class="alt">
+        <tr><td>Верификация личности, отзывы</td><td>Won't №21–22: исследование прямо не установило, что они нужны; для первого контакта хватало страницы в соцсети (вывод по H1).</td></tr>
+      </table>
+    </div>
+  </details>
+
+  <!-- 14 -->
+  <details class="just" id="j-14">
+    <summary><span class="n">14</span><h3>Сбор данных о выборе</h3><span class="tag t-must">Must</span></summary>
+    <div class="body">
+      <h4>Почему функция есть</h4>
+      <p>Пользовательской проблемы не решает <span class="lvl lG">Г</span>, но без данных гипотезу нельзя ни
+        подтвердить, ни опровергнуть. Лекция «MVP и ценность» называет одной из типичных ошибок то, что данные не
+        собирают системно.</p>
+      <h4>Почему именно так</h4>
+      <ul class="clean">
+        <li><b>События — в базах самих сервисов</b> (просмотр в Matching, запрос и ответ в Interaction), сводка —
+          внешним скриптом. Отдельного сервиса аналитики нет (ADR-0010).</li>
+        <li><b>Результат эксперимента — по ответам людей, а не по кликам:</b> просмотр и принятый запрос не доказывают,
+          что разговор состоялся и бытовые сведения повлияли на выбор. Поэтому короткий опрос после общения
+          (так записано в MoSCoW) и пороги MVP-1 ≥ 60 %, MVP-2 ≥ 30 % из MVP.pdf.</li>
+        <li><b>Ручная выгрузка и опрос вместо панели аналитики</b> — для эксперимента такого масштаба этого достаточно.</li>
+      </ul>
+    </div>
+  </details>
+
+  <!-- 15 -->
+  <details class="just" id="j-15">
+    <summary><span class="n">15</span><h3>Избранное и статусы</h3><span class="tag t-should">Should</span></summary>
+    <div class="body">
+      <h4>Почему функция есть</h4>
+      <p>И2 держал сведения в голове и на скриншотах и повторно написал человеку, с которым уже общался; И1 путал
+        бюджеты и даты <span class="lvl lA">A</span>. И4 сохранение вариантов на Авито считал удобным.</p>
+      <h4>Почему Should, а не Must</h4>
+      <p>Путь «найти → сравнить → познакомиться» проходится и без избранного; это удобство, которое делается после
+        обязательного.</p>
+      <h4>Почему именно так</h4>
+      <ul class="clean">
+        <li><b>Вкладка на странице кандидатов</b>, а не отдельный раздел — избранное нужно там, где сравнивают.</li>
+        <li><b>Статус общения берётся из запросов на контакт</b>, а не хранится второй раз — не расходится с
+          реальным состоянием.</li>
+      </ul>
+    </div>
+  </details>
+
+  <!-- 16 -->
+  <details class="just" id="j-16">
+    <summary><span class="n">16</span><h3>Фиксация договорённостей</h3><span class="tag t-should">Should</span></summary>
+    <div class="body">
+      <h4>Почему функция есть</h4>
+      <p>Бытовые правила обсуждали после заселения (И1, И2, И3) <span class="lvl lA">A</span>. И1 подчеркнул:
+        работали конкретные договорённости — об оплате, о предупреждении о гостях, о ночном шуме, а общих слов о
+        чистоте было недостаточно. После конфликтов договаривались о графике уборки и чередовании (И1, И3).</p>
+      <h4>Почему именно так</h4>
+      <ul class="clean">
+        <li><b>Темы — уборка, гости, шум, платежи, въезд</b>: ровно темы конфликтов из интервью плюс дата въезда
+          (история S2-12a).</li>
+        <li><b>Только после принятого запроса:</b> договариваются уже знакомые люди, у которых есть контакты друг друга.</li>
+        <li><b>Видно, кто и когда изменил запись</b> — к ней можно вернуться до заселения.</li>
+      </ul>
+      <h4>Отклонённые варианты</h4>
+      <table class="alt">
+        <tr><td>Электронный договор с подписью</td><td>Won't №25: не нужен для главного пути «найти и выбрать соседа».</td></tr>
+      </table>
+    </div>
+  </details>
+
+  <!-- 17 -->
+  <details class="just" id="j-17">
+    <summary><span class="n">17</span><h3>Калькулятор долей расходов</h3><span class="tag t-could">Could</span></summary>
+    <div class="body">
+      <h4>Почему функция есть</h4>
+      <p>Деньги на общее не обсуждали заранее: И1 несколько раз покупал общие вещи сам <span class="lvl lB">B</span>,
+        у И2 разошлись ожидания по бытовой химии. История S2-04b — уточнить, сколько платит каждый, «чтобы избежать
+        споров». H2 подтверждена частично, поэтому только Could.</p>
+      <h4>Почему именно так</h4>
+      <ul class="clean">
+        <li><b>Внутри договорённости «Платежи»</b>, а не в карточке места: аренда и коммунальные в карточке уже
+          указаны на человека (№5), а делить общие покупки договариваются уже знакомые жильцы.</li>
+        <li><b>Поровну, в целых рублях, сумма долей равна итогу</b> — остаток раскладывается по рублю, чтобы итог не
+          терялся на округлении.</li>
+        <li><b>Расчёт вставляется текстом и отдельно не хранится:</b> не понадобились новые таблицы и контракты.</li>
+      </ul>
+      <h4>Допущение</h4>
+      <p>Расходы делятся поровну. Неравные доли (расход нужен не всем) записывают в договорённость вручную.</p>
+    </div>
+  </details>
+
+  <!-- 18-26 -->
+  <details class="just" id="j-18">
+    <summary><span class="n">18+</span><h3>Почему не сделаны функции 18–26</h3><span class="tag t-same">Could / Won't</span></summary>
+    <div class="body">
+      <div class="table-scroll">
+      <table>
+        <tr><th>№</th><th>Функция</th><th>Почему не в релизе</th></tr>
+        <tr><td>18</td><td>Уведомления</td><td>Сокращают время реакции, но запросы видны при открытии сервиса; нужна почта/push-инфраструктура</td></tr>
+        <tr><td>19</td><td>Рекомендации</td><td>Ранжирование имеет смысл после накопления анкет; противоречит S1-05b «самостоятельно находить людей»</td></tr>
+        <tr><td>20</td><td>Встроенный чат</td><td>Другой способ сделать №11; Telegram и ВК респондентам хватало</td></tr>
+        <tr><td>21</td><td>Верификация личности</td><td>Не установлено, что нужна (H1); затраты и обработка персональных данных</td></tr>
+        <tr><td>22</td><td>Отзывы соседей</td><td>Нужны история проживания, проверка отзывов и модерация</td></tr>
+        <tr><td>23</td><td>Процент совместимости</td><td>Нет оснований для числовой точности, пока полезность критериев не проверена</td></tr>
+        <tr><td>24</td><td>Импорт с площадок</td><td>Сложная интеграция, не нужна для своего каталога и сравнения</td></tr>
+        <tr><td>25</td><td>Платежи и договоры</td><td>Вне главного пути «найти и выбрать соседа»</td></tr>
+        <tr><td>26</td><td>Поиск и бронирование квартиры</td><td>Сервис подбирает соседа, а не жильё — квартиры ищут на профильных площадках</td></tr>
+      </table>
+      </div>
+    </div>
+  </details>
+
+  <!-- Админка -->
+  <details class="just" id="j-admin">
+    <summary><span class="n">⚙</span><h3>Админ-панель</h3><span class="tag t-new">для команды</span></summary>
+    <div class="body">
+      <h4>Почему есть</h4>
+      <p>Жалобы рассматриваются вручную (№13) — нужен человек и экран, где он это делает. Для эксперимента
+        исследователь проверяет анкеты кандидатов и при необходимости исправляет или удаляет нарушающие правила.</p>
+      <h4>Почему встроенная, а не pgAdmin или консоль Keycloak</h4>
+      <ul class="clean">
+        <li>Права проверяет каждый сервис по роли <code>sozhiteli-admin</code>; доступ к базе напрямую обходит все
+          правила сервисов.</li>
+        <li>Значения контактов в панели скрыты — администратору для модерации они не нужны.</li>
+        <li>Нет произвольного SQL: запросы заданы в коде, таблицы — из фиксированного списка.</li>
+      </ul>
+    </div>
+  </details>
+
+  <div class="card" style="margin-top:16px">
+    <h3>Обоснование технических решений</h3>
+    <p class="small muted">Это не пользовательские функции: их основание — задание, безопасность и эксплуатация, а не интервью.</p>
+    <div class="table-scroll">
+    <table>
+      <tr><th>Решение</th><th>Основание</th></tr>
+      <tr><td>Три сервиса вместо одного приложения</td><td>Требование задания «не монолит». Границы выбраны по причине изменений, нагрузке и чувствительности данных; меньше трёх — смешали бы контакты с анкетами или чтение выдачи с записью анкет</td></tr>
+      <tr><td>Keycloak</td><td>Не писать своё хранение паролей и криптографию</td></tr>
+      <tr><td>Отдельная база и роли на сервис</td><td>Один владелец у каждой единицы данных; чужую таблицу нельзя прочитать даже по ошибке</td></tr>
+      <tr><td>Копия анкет в Matching и лента изменений</td><td>Следствие запрета на чужие таблицы; выдача работает, даже если Profile недоступен</td></tr>
+      <tr><td>Контакты в Interaction</td><td>Самые чувствительные данные — в одном сервисе под одним правилом раскрытия</td></tr>
+      <tr><td>Edge-прокси nginx</td><td>Один публичный адрес, CORS, ограничение частоты; база изолирована от внешней сети</td></tr>
+      <tr><td>OpenAPI и кодогенерация</td><td>Сервер и клиенты не расходятся, расхождение ловит CI</td></tr>
+      <tr><td>Таймауты, отсечение нагрузки, health-проверки</td><td>Отказ одного компонента не валит остальные</td></tr>
+      <tr><td>Web и mobile</td><td>Требование задания; общий клиент API, поэтому логика не дублируется</td></tr>
+      <tr><td>Брокер, Redis, Kubernetes не используются</td><td>Нет измеренной проблемы, которую они бы решили; для каждого записано, когда их вводить</td></tr>
+    </table>
+    </div>
+  </div>
+</section>
+
+<!-- ================= АДМИНКА И ЭКСПЕРИМЕНТ ================= -->
+<section id="admin">
+  <h2>Админ-панель и исследовательский эксперимент</h2>
+  <p class="sub">Инструменты команды, а не пользователя.</p>
+  <div class="grid g2">
+    <div class="card">
+      <h3>Админ-панель <code>/admin</code></h3>
+      <ul class="clean">
+        <li>Доступ только с ролью <code>sozhiteli-admin</code>; роль проверяет каждый сервис сам.</li>
+        <li>Пользователи из Keycloak с поиском (без паролей и токенов).</li>
+        <li>Анкеты: просмотр, правка, удаление.</li>
+        <li>Очередь жалоб и решение по ним.</li>
+        <li>Состояние трёх баз и постраничный просмотр разрешённых таблиц; значения контактов скрыты.</li>
+        <li>Произвольного SQL нет: запросы заданы в коде, таблица выбирается из фиксированного списка.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Эксперимент по MVP</h3>
+      <ul class="clean">
+        <li><code>experiment init</code> — фиксирует когорту участников (знаменатель не меняется).</li>
+        <li><code>experiment offer</code> — 2–3 проверенных кандидата, неизменяемый снимок карточек.</li>
+        <li>Формы решения и повторного опроса через 7 дней — CSV.</li>
+        <li><code>experiment report</code> — пороги MVP-1 ≥ 60 % и MVP-2 ≥ 30 % по ответам участников.</li>
+        <li>Новых сервисов, таблиц и API для эксперимента не понадобилось.</li>
+      </ul>
+      <p class="small muted" style="margin-bottom:0">Действия в интерфейсе (просмотр, запрос) не доказывают реальный разговор, поэтому результат считается по ответам людей.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ================= ДИАГРАММА ================= -->
+<section id="usecases">
+  <h2>Соответствие диаграмме вариантов использования</h2>
+  <p class="sub">Как сейчас выдаются анкеты и что из диаграммы реализовано.</p>
+  <div class="grid g2">
+    <div class="card">
+      <h3>Продуктовый сценарий — автоматически</h3>
+      <p class="muted" style="margin:0">Выдачу формирует сервис Matching: после сохранения анкеты она за ~5 секунд попадает
+        в его копию, и каждый пользователь видит в каталоге всех, кто прошёл обязательные условия, по свежести анкеты.
+        Человек в этом не участвует.</p>
+    </div>
+    <div class="card">
+      <h3>Эксперимент MVP — вручную, с проверкой инструментом</h3>
+      <p class="muted" style="margin:0">Исследователь сам выбирает участнику 2–3 актуальных кандидата (по выдаче и
+        админ-панели), подтверждает актуальность и согласие и записывает набор в файл. <code>experiment offer</code>
+        проверяет набор (число кандидатов, условия, полноту тем) и фиксирует неизменяемый снимок карточек.
+        Решение и опрос через 7 дней — ручные формы.</p>
+    </div>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <div class="table-scroll">
+    <table>
+      <tr><th>Вариант использования</th><th>Статус</th><th>Как сделано</th></tr>
+      <tr><td>Заполнить профиль и бытовую анкету</td><td><span class="tag t-could">есть</span></td><td>Анкета v2, 11 вопросов (№2, №3)</td></tr>
+      <tr><td>Указать бюджет, район, сроки</td><td><span class="tag t-could">есть</span></td><td>Обязательные поля, без них анкета не сохраняется — это и есть «include» (№4)</td></tr>
+      <tr><td>Опубликовать / редактировать анкету</td><td><span class="tag t-could">есть</span></td><td>Сохранение = публикация в выдаче (№6)</td></tr>
+      <tr><td>Заполнить карточку квартиры (только С2)</td><td><span class="tag t-could">есть</span></td><td>Блок анкеты при сценарии <code>room_offer</code> (№5)</td></tr>
+      <tr><td>Просматривать каталог кандидатов и мест</td><td><span class="tag t-could">есть</span></td><td>Автоматическая выдача Matching (№7)</td></tr>
+      <tr><td>Фильтровать по ограничениям</td><td><span class="tag t-could">есть</span></td><td>Обязательные условия применяются всегда, район — по желанию (№8)</td></tr>
+      <tr><td>Изучать карточки и бытовые различия</td><td><span class="tag t-could">есть</span></td><td>Различия первыми, «не с чем сравнить» (№9, №10)</td></tr>
+      <tr><td>Начать общение по взаимному согласию</td><td><span class="tag t-could">есть</span></td><td>Запрос → принятие → обмен Telegram/ВК (№11)</td></tr>
+      <tr><td>Пожаловаться / заблокировать</td><td><span class="tag t-could">есть</span></td><td>Кнопки в карточке кандидата и на странице запросов (№13)</td></tr>
+      <tr><td>Скрыть предложение / закрыть поиск</td><td><span class="tag t-could">есть</span></td><td>Статусы «пауза» и «сосед найден» (№12)</td></tr>
+      <tr><td>Собрать данные о выборе и результате</td><td><span class="tag t-could">есть</span></td><td>События в базах + <code>metrics</code>; результат — <code>experiment report</code> по опросам (№14)</td></tr>
+      <tr><td>Проверить анкету и подобрать кандидатов</td><td><span class="tag t-should">вручную</span></td><td>Исследователь: админ-панель (анкеты) + <code>experiment offer</code>; подбор — решение человека</td></tr>
+      <tr><td>Передать контакты и собрать обратную связь</td><td><span class="tag t-should">частично</span></td><td>Контакты — через обычный обмен в сервисе после взаимного согласия (или вручную); обратная связь — ручные формы, итог считает <code>report</code></td></tr>
+      <tr><td>Рассмотреть жалобу</td><td><span class="tag t-could">есть</span></td><td>Очередь жалоб в <code>/admin</code>; модератор и исследователь — одна роль <code>sozhiteli-admin</code></td></tr>
+    </table>
+    </div>
+    <div class="callout">Реализовано больше, чем на диаграмме: избранное (№15), договорённости (№16) и калькулятор долей (№17)
+      на ней не показаны. Если диаграмма сдаётся как описание текущей версии, их стоит добавить в блок «Знакомство».</div>
+  </div>
+</section>
+
+<!-- ================= АРХИТЕКТУРА ================= -->
+<section id="arch">
+  <h2>Архитектура</h2>
+  <p class="sub">Три независимо развёртываемых сервиса на Go, у каждого своя база. Монолита нет — это требование задания.</p>
+
+  <div class="card">
+    <div class="arch">
+      <div class="row">
+        <div class="node client"><b>Web</b><span>Next.js</span></div>
+        <div class="node client"><b>Mobile</b><span>Expo / React Native</span></div>
+      </div>
+      <div class="arrow">↓ HTTPS/JSON, Bearer-токен &nbsp;·&nbsp; вход: Authorization Code + PKCE → Keycloak</div>
+      <div class="row">
+        <div class="node edge"><b>Edge — nginx</b><span>маршрутизация, CORS, ограничение частоты</span></div>
+        <div class="node edge"><b>Keycloak</b><span>регистрация, вход, токены</span></div>
+      </div>
+      <div class="arrow">↓ /api/profile · /api/matching · /api/interaction</div>
+      <div class="row">
+        <div class="node svc"><b>Profile</b><span>анкеты, анкета привычек, города</span></div>
+        <div class="node svc"><b>Matching</b><span>выдача и сравнение на своей копии</span></div>
+        <div class="node svc"><b>Interaction</b><span>контакты, запросы, блокировки, договорённости</span></div>
+      </div>
+      <div class="arrow">Matching → Profile: фоновое чтение ленты изменений анкет (внутренний порт 9080, сервисный токен)</div>
+      <div class="row">
+        <div class="node db"><b>PostgreSQL</b><span>profile_db · matching_db · interaction_db · keycloak_db — во внутренней сети</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="table-scroll">
+    <table>
+      <tr><th></th><th>Profile</th><th>Matching</th><th>Interaction</th></tr>
+      <tr><td><b>Отвечает на вопрос</b></td><td>Что человек рассказал о себе?</td><td>Кто мне подходит и чем мы отличаемся?</td><td>Кто с кем согласился обменяться контактами?</td></tr>
+      <tr><td><b>Источник истины</b></td><td>анкеты, вопросы, города</td><td>просмотры карточек</td><td>контакты, запросы, блокировки, жалобы, избранное, договорённости</td></tr>
+      <tr><td><b>Зависит от</b></td><td>—</td><td>Profile (только фоново)</td><td>—</td></tr>
+      <tr><td><b>Нагрузка</b></td><td>редкая запись</td><td>частое чтение, вычисление</td><td>транзакции, чувствительные данные</td></tr>
+    </table>
+    </div>
+  </div>
+
+  <div class="grid g3">
+    <div class="card"><h3>Одна межсервисная связь</h3><p class="muted" style="margin:0">В пользовательском запросе ни один сервис не вызывает другой. Данные двух сервисов на одном экране соединяет клиент по <code>user_id</code>.</p></div>
+    <div class="card"><h3>Лента изменений</h3><p class="muted" style="margin:0">Версия записи — номер транзакции; лента не теряет изменения «медленных» транзакций, Matching применяет её идемпотентно. Задержка — до 5 секунд.</p></div>
+    <div class="card"><h3>Без лишнего</h3><p class="muted" style="margin:0">Нет брокера, Redis, Kubernetes, BFF, gRPC и Event Sourcing — для каждого записано, при каком измерении их вводить.</p></div>
+  </div>
+
+  <div class="card">
+    <h3>Архитектурные решения (ADR)</h3>
+    <div class="table-scroll">
+    <table>
+      <tr><th>№</th><th>Решение</th><th>Почему</th></tr>
+      <tr><td>0001</td><td>Три сервиса: Profile, Matching, Interaction</td><td>Разные причины изменений, нагрузка и чувствительность данных</td></tr>
+      <tr><td>0002</td><td>Keycloak, OIDC, PKCE, проверка токена в каждом сервисе</td><td>Нет своего кода паролей; сервис не доверяет сети</td></tr>
+      <tr><td>0003</td><td>Один PostgreSQL, отдельная база и две роли на сервис</td><td>Физическая изоляция без лишней инфраструктуры</td></tr>
+      <tr><td>0004</td><td>Проекция анкет в Matching, опрос ленты по HTTP</td><td>Выдача работает, даже если Profile недоступен</td></tr>
+      <tr><td>0005</td><td>Контакты хранит Interaction, раскрытие только в принятом запросе</td><td>Самые чувствительные данные — в одном месте под одним правилом</td></tr>
+      <tr><td>0006</td><td>nginx как edge без логики</td><td>Один адрес, CORS и лимиты без бизнес-логики на периметре</td></tr>
+      <tr><td>0007</td><td>Контракт первичен: OpenAPI → сервер, клиент, проверка запросов</td><td>Сервер и клиент не расходятся, расхождение ловит CI</td></tr>
+      <tr><td>0008</td><td>Монорепозиторий, Go-модуль на сервис</td><td>Импорт кода чужого сервиса невозможен</td></tr>
+      <tr><td>0009</td><td>Миграции goose отдельным шагом под отдельной ролью</td><td>У рабочей роли нет прав менять схему</td></tr>
+      <tr><td>0010</td><td>События в базах сервисов, сводка внешним скриптом</td><td>Без сервиса аналитики</td></tr>
+      <tr><td>0011</td><td>Привычки — словарь «вопрос → вариант» с версией анкеты</td><td>Новый вопрос без изменения контракта и Matching</td></tr>
+      <tr><td>0012</td><td>Межсервисный вход: client credentials, своя аудитория и роль</td><td>Короткоживущие токены без новой инфраструктуры</td></tr>
+      <tr><td>0013</td><td>Своя тема страниц входа Keycloak на русском</td><td>Пароль видит только Keycloak</td></tr>
+    </table>
+    </div>
+  </div>
+</section>
+
+<!-- ================= ДАННЫЕ И API ================= -->
+<section id="data">
+  <h2>Данные и API</h2>
+  <p class="sub">У каждой единицы данных один сервис-владелец. Запросов между базами нет.</p>
+  <div class="card">
+    <div class="table-scroll">
+    <table>
+      <tr><th>База</th><th>Таблицы</th></tr>
+      <tr><td><code>profile_db</code></td><td><code>profile</code> — анкета, сценарий, статус, карточка места · <code>profile_deletion</code> — удаления для ленты · <code>city</code> — 1117 городов</td></tr>
+      <tr><td><code>matching_db</code></td><td><code>candidate</code> — копия анкет · <code>sync_state</code> — позиция ленты · <code>candidate_view</code> — просмотры</td></tr>
+      <tr><td><code>interaction_db</code></td><td><code>contact</code> · <code>contact_request</code> · <code>user_block</code> · <code>report</code> · <code>favorite</code> · <code>agreement</code></td></tr>
+      <tr><td><code>keycloak_db</code></td><td>учётные записи, хэши паролей, сессии — управляет Keycloak</td></tr>
+    </table>
+    </div>
+  </div>
+  <div class="grid g4">
+    <div class="card stat"><div class="num">23</div><div class="lbl">пользовательские операции API</div></div>
+    <div class="card stat"><div class="num">13</div><div class="lbl">операций админ-панели</div></div>
+    <div class="card stat"><div class="num">4</div><div class="lbl">OpenAPI-контракта (один внутренний)</div></div>
+    <div class="card stat"><div class="num">9</div><div class="lbl">миграций в трёх сервисах</div></div>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <h3>Общие правила API</h3>
+    <ul class="clean">
+      <li>JSON, <code>snake_case</code>, деньги — целые рубли, время — RFC 3339 UTC, версия в пути <code>/v1/…</code>.</li>
+      <li>Токен обязателен везде; вызывающий определяется только по токену — параметров «от чьего имени» нет.</li>
+      <li>Пагинация курсорная, без <code>OFFSET</code> и общего количества.</li>
+      <li>Ошибки — <code>application/problem+json</code> (RFC 9457) с машинным <code>code</code>; клиент ветвится по нему.</li>
+      <li>Каждая операция помечена <code>x-implementation-status</code>; тест проверяет, что сервер ведёт себя соответственно.</li>
+      <li>На клиенте API вызывается только через сгенерированный типизированный клиент; прямой <code>fetch</code> запрещён линтером.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================= БЕЗОПАСНОСТЬ ================= -->
+<section id="security">
+  <h2>Безопасность</h2>
+  <p class="sub">Главное правило — контакт человека виден другому только в принятом запросе между ними.</p>
+  <div class="card">
+    <div class="table-scroll">
+    <table>
+      <tr><th>Угроза</th><th>Мера</th></tr>
+      <tr><td>Подмена идентификатора</td><td>Идентификатор только из токена</td></tr>
+      <tr><td>Чужой контакт без согласия</td><td>Правило раскрытия; тесты на каждый статус запроса</td></tr>
+      <tr><td>Массовый сбор контактов</td><td>Не больше 20 запросов в сутки</td></tr>
+      <tr><td>Навязчивые запросы, мошенники</td><td>Блокировка в обе стороны, жалобы (до 10 в сутки, одна открытая на человека), ручная модерация</td></tr>
+      <tr><td>Контакты в тексте анкеты</td><td>Отклоняются <code>@</code>, ссылки, <code>t.me</code>, <code>vk.com</code>, 7+ цифр подряд</td></tr>
+      <tr><td>Перебор и перегрузка</td><td>20 запросов/с с IP на edge; предел одновременных запросов в сервисе</td></tr>
+      <tr><td>SQL-инъекции</td><td>Только параметризованные запросы sqlc</td></tr>
+      <tr><td>XSS и кража токена</td><td>Content-Security-Policy с nonce; инлайновые стили запрещены линтером</td></tr>
+      <tr><td>Доступ к базе в обход сервисов</td><td>PostgreSQL без опубликованного порта, отдельные роли без прав на схему</td></tr>
+      <tr><td>Утечки через логи</td><td>В логах нет тел запросов, токенов, контактов и значений анкеты</td></tr>
+    </table>
+    </div>
+    <div class="callout warn">Известные ограничения записаны открыто: токены web доступны JavaScript (смягчено CSP), контакты хранятся
+      без шифрования на уровне приложения, нет подтверждения почты и сброса пароля (нужен SMTP).</div>
+  </div>
+</section>
+
+<!-- ================= НАДЁЖНОСТЬ ================= -->
+<section id="quality">
+  <h2>Надёжность, производительность, тесты</h2>
+  <p class="sub">Отказ одного компонента не останавливает сценарии, которым он не нужен.</p>
+  <div class="grid g2">
+    <div class="card">
+      <h3>Что будет при отказе</h3>
+      <ul class="clean">
+        <li><b>Profile</b> — выдача и запросы работают; синхронизация догонит сама.</li>
+        <li><b>Matching</b> — анкеты и контакты работают; проекция догонит с сохранённого места.</li>
+        <li><b>Interaction</b> — анкеты и выдача работают.</li>
+        <li><b>Keycloak</b> — работают уже выданные токены.</li>
+        <li>Перегрузка — немедленный <code>503</code>; медленный SQL обрывается по таймауту.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Измерения (10 000 анкет, 50 запросов/с)</h3>
+      <table>
+        <tr><th>Операция</th><th>p95</th><th>p99</th></tr>
+        <tr><td>Выдача кандидатов</td><td>6,9 мс</td><td>9,2 мс</td></tr>
+        <tr><td>Карточка со сравнением</td><td>66,8 мс</td><td>162 мс</td></tr>
+        <tr><td>Карточки по списку</td><td>7,9 мс</td><td>12 мс</td></tr>
+      </table>
+      <p class="small muted" style="margin:8px 0 0">Ошибок 0. Доставка 10 000 новых анкет по ленте — 1,7 с. Цели: чтение p95 ≤ 150 мс.</p>
+    </div>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <h3>Уровни тестов</h3>
+    <div class="table-scroll">
+    <table>
+      <tr><th>Уровень</th><th>Что проверяет</th></tr>
+      <tr><td>Юнит</td><td>Чистая логика Go и TypeScript (сравнение, доли расходов, тексты ошибок)</td></tr>
+      <tr><td>Контрактный</td><td>Ответы соответствуют OpenAPI, каждая операция требует токен</td></tr>
+      <tr><td>Интеграционный</td><td>Настоящий PostgreSQL в контейнере: миграции, триггеры, лента, транзакции</td></tr>
+      <tr><td>Сквозной</td><td>Собранные образы, Keycloak, изоляция баз, синхронизация (<code>infra:smoke</code>, <code>admin:smoke</code>)</td></tr>
+      <tr><td>Нагрузочный</td><td>Сценарии k6</td></tr>
+    </table>
+    </div>
+    <p class="small muted" style="margin:10px 0 0">Базу данных в тестах не подменяют моками. CI проверяет контракты и кодогенерацию, Go, сборку образов со сквозными проверками, web и mobile.</p>
+  </div>
+</section>
+
+<!-- ================= КЛИЕНТЫ ================= -->
+<section id="clients">
+  <h2>Клиенты и запуск</h2>
+  <div class="grid g2">
+    <div class="card">
+      <h3>Web — Next.js</h3>
+      <p class="muted">Главная, выдача с вкладкой «Избранное», карточка кандидата, запросы и договорённости, анкета, контакт, админка.
+        Вход — <code>oidc-client-ts</code>, CSP с nonce на каждый запрос.</p>
+      <h3>Mobile — Expo</h3>
+      <p class="muted" style="margin-bottom:0">Те же экраны вкладками, светлая и тёмная тема. Вход в странице Keycloak внутри встроенного окна
+        приложения; токены обновляются одним общим запросом. Собран APK для Android.</p>
+    </div>
+    <div class="card">
+      <h3>Локальный запуск</h3>
+      <p class="small muted">Нужны Docker, Node.js 24, Go 1.27.</p>
+      <p><code>npm install</code><br><code>npm run setup</code><br><code>npm run app:up</code> — всё в контейнерах, web на :3000<br><code>npm run demo:seed</code> — 60 демо-анкет</p>
+      <h3>Сервер</h3>
+      <p class="muted" style="margin-bottom:0">Одна ВМ с Docker Compose: Caddy (HTTPS, Let's Encrypt) → web, edge, Keycloak на одном домене.
+        Скрипты секретов, резервных копий и восстановления.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ================= ЧТО ИЗМЕНИЛОСЬ ================= -->
+<section id="changes">
+  <h2>Что изменилось по сравнению с первой частью</h2>
+  <p class="sub">Первая часть — MVP от 17 октября 2026 года для проверки одной гипотезы на сегменте 1.
+    Вторая часть — продуктовый релиз по USM двух сегментов и приоритизации MoSCoW.</p>
+
+  <div class="grid g4">
+    <div class="card stat"><div class="num">2</div><div class="lbl">сегмента</div><div class="was">было: 1</div></div>
+    <div class="card stat"><div class="num">11</div><div class="lbl">вопросов о привычках</div><div class="was">было: 8</div></div>
+    <div class="card stat"><div class="num">36</div><div class="lbl">операций API</div><div class="was">было: 14</div></div>
+    <div class="card stat"><div class="num">12</div><div class="lbl">таблиц в базах сервисов</div><div class="was">было: 8</div></div>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <h3>Продукт</h3>
+    <div class="table-scroll">
+    <table>
+      <tr><th style="width:20%">Что</th><th style="width:28%">Первая часть</th><th style="width:30%">Сейчас</th><th>Почему</th></tr>
+      <tr><td><span class="tag t-new">новое</span> Сегменты</td><td class="diff-old">Только «ищу соседа» — сегмент 2 отложен как другой сценарий</td><td class="diff-new">Два сценария: <code>pair</code> и <code>room_offer</code> с карточкой места</td><td>USM построена для двух сегментов; Must №1, №5</td></tr>
+      <tr><td><span class="tag t-new">новое</span> Кто откликается на место</td><td class="diff-old">—</td><td class="diff-new">Отметка «готов заехать в уже снятую квартиру»</td><td>История S1-05c; без неё у мест нет откликов. Допущение, требует проверки</td></tr>
+      <tr><td><span class="tag t-changed">изменено</span> Анкета привычек</td><td class="diff-old">8 вопросов (v1); «работа из дома» не включена</td><td class="diff-new">11 вопросов (v2): шум, работа из дома, личное пространство</td><td>Темы H3 из MVP.pdf и USM; коды v1 сохранены, анкеты v1 и v2 сравниваются</td></tr>
+      <tr><td><span class="tag t-new">новое</span> Обязательные вопросы</td><td class="diff-old">Все вопросы равнозначны</td><td class="diff-new">Отметка «обязательно» исключает кандидатов с известным разным ответом</td><td>Must №8, истории S2-03b, S2-07</td></tr>
+      <tr><td><span class="tag t-changed">изменено</span> Фильтр по району</td><td class="diff-old">Районы показываются, но не фильтруют</td><td class="diff-new">Фильтр по подстроке в районах</td><td>Must №8</td></tr>
+      <tr><td><span class="tag t-changed">изменено</span> Сравнение</td><td class="diff-old">«Совпало / различается», счётчик N из M</td><td class="diff-new">Различия первыми, «не с чем сравнить» с подсказкой, что уточнить</td><td>Must №10, S1-08b</td></tr>
+      <tr><td><span class="tag t-changed">изменено</span> Статусы анкеты</td><td class="diff-old">«ищу», «пауза»</td><td class="diff-new">+ «сосед найден»</td><td>Must №12: закрыть предложение, а не просто скрыть</td></tr>
+      <tr><td><span class="tag t-new">новое</span> Блокировки и жалобы</td><td class="diff-old">Не было: злоупотребления ограничивал только суточный лимит</td><td class="diff-new">Блокировка в обе стороны, жалобы, модерация</td><td>Must №13 добавлен в приоритизацию как защита от нежелательных контактов</td></tr>
+      <tr><td><span class="tag t-new">новое</span> Избранное</td><td class="diff-old">—</td><td class="diff-new">Вкладка со статусом общения</td><td>Should №15</td></tr>
+      <tr><td><span class="tag t-new">новое</span> Договорённости</td><td class="diff-old">Общение уходило в Telegram/ВК без следа</td><td class="diff-new">Запись договорённостей по пяти темам</td><td>Should №16</td></tr>
+      <tr><td><span class="tag t-new">новое</span> Калькулятор долей</td><td class="diff-old">Отклонён: у сегмента 1 ещё нет квартиры</td><td class="diff-new">В теме «Платежи» договорённостей</td><td>Could №17 появился с сегментом 2, у которого квартира есть</td></tr>
+    </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Исследование и инструменты</h3>
+    <div class="table-scroll">
+    <table>
+      <tr><th style="width:20%">Что</th><th style="width:28%">Первая часть</th><th style="width:30%">Сейчас</th><th>Почему</th></tr>
+      <tr><td><span class="tag t-changed">изменено</span> Критерии успеха</td><td class="diff-old">Метрики M1–M4 по действиям в интерфейсе, пороги не заданы</td><td class="diff-new">MVP-1 ≥ 60 % и MVP-2 ≥ 30 % по ответам участников</td><td>Пороги заданы в MVP.pdf; действия не доказывают реальный разговор</td></tr>
+      <tr><td><span class="tag t-new">новое</span> Эксперимент</td><td class="diff-old">Ручная выгрузка из баз</td><td class="diff-new"><code>experiment init / offer / report</code>, формы опросов</td><td>Фиксированный знаменатель и проверяемый расчёт</td></tr>
+      <tr><td><span class="tag t-new">новое</span> Админ-панель</td><td class="diff-old">Только консоль Keycloak и SQL вручную</td><td class="diff-new"><code>/admin</code>: пользователи, анкеты, жалобы, базы</td><td>Модерация жалоб (Must №13) и сопровождение эксперимента</td></tr>
+      <tr><td><span class="tag t-same">сохранено</span> Продуктовые метрики</td><td class="diff-old"><code>npm run metrics</code></td><td class="diff-new">Без изменений, как дополнительная аналитика</td><td>—</td></tr>
+    </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Техническая часть</h3>
+    <div class="table-scroll">
+    <table>
+      <tr><th style="width:20%">Что</th><th style="width:28%">Первая часть</th><th style="width:30%">Сейчас</th><th>Почему</th></tr>
+      <tr><td><span class="tag t-same">сохранено</span> Архитектура</td><td class="diff-old">3 сервиса, база на сервис, Keycloak, edge, лента изменений</td><td class="diff-new">То же: новых сервисов и компонентов нет</td><td>Новые функции легли в границы существующих сервисов</td></tr>
+      <tr><td><span class="tag t-changed">изменено</span> API</td><td class="diff-old">14 операций (Profile 4+1, Matching 3, Interaction 6)</td><td class="diff-new">36: Interaction +9 (блокировки, жалобы, избранное, договорённости), админ-операции во всех сервисах</td><td>Контракт первичен: сначала OpenAPI, затем кодогенерация</td></tr>
+      <tr><td><span class="tag t-changed">изменено</span> Схемы баз</td><td class="diff-old">По одной начальной миграции (+ города)</td><td class="diff-new">+5 миграций: статус «найден», сценарий в Profile и Matching, безопасность, избранное и договорённости</td><td>Только миграциями сервиса-владельца, с откатом</td></tr>
+      <tr><td><span class="tag t-changed">изменено</span> Matching</td><td class="diff-old">Фильтр: город, бюджет, сроки, пол</td><td class="diff-new">+ совместимость сценариев, обязательные вопросы, район</td><td>Must №7, №8</td></tr>
+      <tr><td><span class="tag t-changed">изменено</span> Mobile</td><td class="diff-old">Экраны есть, на устройстве не запускалось</td><td class="diff-new">Собран APK; вход во встроенном окне; исправлена потеря сессии</td><td>Возврат из внешнего браузера не работал на части телефонов; параллельные обновления одноразового refresh-токена выходили из аккаунта</td></tr>
+      <tr><td><span class="tag t-new">новое</span> Роли</td><td class="diff-old">Только пользователь и сервисный клиент</td><td class="diff-new">+ роль <code>sozhiteli-admin</code>, проверяется в каждом сервисе</td><td>Админ-панель</td></tr>
+      <tr><td><span class="tag t-changed">изменено</span> Документация</td><td class="diff-old">≈ 30 файлов: ARCHITECTURE, SECURITY, 13 ADR и др.</td><td class="diff-new">Один README + FEATURES, ADMIN, MVP_EXPERIMENT</td><td>Проще поддерживать в актуальном виде</td></tr>
+    </table>
+    </div>
+  </div>
+</section>
+
+</div>
+</main>
+
+<footer>Сожители · сводка по состоянию на ноябрь 2026 года · подробности — README.md и docs/</footer>
+
+</body>
+</html>

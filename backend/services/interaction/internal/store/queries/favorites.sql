@@ -40,4 +40,5 @@ ON CONFLICT (request_id) DO UPDATE
     SET items      = EXCLUDED.items,
         updated_by = EXCLUDED.updated_by,
         updated_at = now()
+WHERE agreement.items IS DISTINCT FROM EXCLUDED.items
 RETURNING *;

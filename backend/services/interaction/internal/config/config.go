@@ -13,6 +13,8 @@ type Config struct {
 	// create per 24 hours (CONTACT_REQUEST_DAILY_LIMIT). It limits abuse of
 	// the most sensitive operation of the system (README.md, section 7).
 	ContactRequestDailyLimit int
+	PushSubscriber           string
+	ExpoPushAccessToken      string
 }
 
 // Load reads and validates the configuration.
@@ -21,6 +23,8 @@ func Load() (Config, error) {
 	cfg := Config{
 		Base:                     platform.LoadBase(l),
 		ContactRequestDailyLimit: l.Int("CONTACT_REQUEST_DAILY_LIMIT", 20),
+		PushSubscriber:           l.String("PUSH_SUBSCRIBER", "sozhiteli@example.test"),
+		ExpoPushAccessToken:      l.String("EXPO_PUSH_ACCESS_TOKEN", ""),
 	}
 	return cfg, l.Err()
 }

@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -29,6 +31,7 @@ type Server struct {
 	pool       *pgxpool.Pool
 	queries    *store.Queries
 	dailyLimit int
+	pushKey    string
 }
 
 // NewServer returns the public API implementation. dailyLimit is the number
@@ -114,6 +117,20 @@ func (s *Server) CreateContactRequest(ctx context.Context, request CreateContact
 			Field: "recipient_id", Code: "self_request", Message: "a request cannot be sent to yourself",
 		})
 	}
+	var introduction string
+	if request.Body.Introduction != nil {
+		introduction = strings.TrimSpace(*request.Body.Introduction)
+		if utf8.RuneCountInString(introduction) > 500 || strings.ContainsRune(introduction, 0) {
+			return nil, problem.Validation(problem.FieldError{
+				Field: "introduction", Code: "invalid_format", Message: "the introduction must be valid text up to 500 characters",
+			})
+		}
+		if contactrules.ContainsContact(introduction) {
+			return nil, problem.Validation(problem.FieldError{
+				Field: "introduction", Code: "contact_not_allowed", Message: "the introduction must not contain contact details",
+			})
+		}
+	}
 
 	var created store.ContactRequest
 	err = s.inTx(ctx, func(q *store.Queries) error {
@@ -155,14 +172,16 @@ func (s *Server) CreateContactRequest(ctx context.Context, request CreateContact
 		if recent >= int64(s.dailyLimit) {
 			return problem.TooManyRequests(rateLimitRetry)
 		}
-		created, err = q.InsertRequest(ctx, store.InsertRequestParams{SenderID: senderID, RecipientID: recipientID})
+		created, err = q.InsertRequest(ctx, store.InsertRequestParams{
+			SenderID: senderID, RecipientID: recipientID, Introduction: introduction,
+		})
 		if isUniqueViolation(err) {
 			return problem.Conflict("request_exists", "a request to this user already exists")
 		}
 		if err != nil {
 			return fmt.Errorf("insert request: %w", err)
 		}
-		return nil
+		return notify(ctx, q, recipientID, created.ID, NotifyRequestReceived)
 	})
 	if err != nil {
 		return nil, err
@@ -253,6 +272,35 @@ func (s *Server) DeclineContactRequest(ctx context.Context, request DeclineConta
 	return DeclineContactRequest200JSONResponse(result), nil
 }
 
+func (s *Server) CancelContactRequest(ctx context.Context, request CancelContactRequestRequestObject) (CancelContactRequestResponseObject, error) {
+	userID, err := auth.UserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var result store.ContactRequest
+	err = s.inTx(ctx, func(q *store.Queries) error {
+		pair, err := q.GetRequestForParticipant(ctx, store.GetRequestForParticipantParams{ID: request.RequestId, UserID: userID})
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && pair.SenderID != userID {
+			return errRequestNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if err := lockParticipants(ctx, q, pair); err != nil {
+			return err
+		}
+		result, err = q.CancelRequest(ctx, store.CancelRequestParams{ID: pair.ID, SenderID: userID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return problem.Conflict("already_responded", "the request has already been answered")
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return CancelContactRequest200JSONResponse(outgoingRequest(result)), nil
+}
+
 func (s *Server) respond(ctx context.Context, requestID uuid.UUID, status ContactRequestStatus) (ContactRequest, error) {
 	recipientID, err := auth.UserID(ctx)
 	if err != nil {
@@ -271,22 +319,21 @@ func (s *Server) respond(ctx context.Context, requestID uuid.UUID, status Contac
 			}
 		}
 
+		pair, err := q.GetRequestForParticipant(ctx, store.GetRequestForParticipantParams{ID: requestID, UserID: recipientID})
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && pair.RecipientID != recipientID {
+			return errRequestNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("load request: %w", err)
+		}
+		if err := lockParticipants(ctx, q, pair); err != nil {
+			return err
+		}
 		updated, err := q.RespondToRequest(ctx, store.RespondToRequestParams{
 			ID: requestID, RecipientID: recipientID, Status: string(status),
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
-			// Either it is not the caller's incoming request, or it was answered
-			// already. A sender and a stranger get the same 404.
-			mine, err := q.RequestExistsForRecipient(ctx, store.RequestExistsForRecipientParams{
-				ID: requestID, RecipientID: recipientID,
-			})
-			if err != nil {
-				return fmt.Errorf("check request: %w", err)
-			}
-			if mine {
-				return problem.Conflict("already_responded", "the request has already been answered")
-			}
-			return errRequestNotFound
+			return problem.Conflict("already_responded", "the request has already been answered")
 		}
 		if err != nil {
 			return fmt.Errorf("respond to request: %w", err)
@@ -294,7 +341,10 @@ func (s *Server) respond(ctx context.Context, requestID uuid.UUID, status Contac
 
 		result = incomingRequest(updated)
 		if status != Accepted {
-			return nil
+			return notify(ctx, q, updated.SenderID, requestID, NotifyRequestDeclined)
+		}
+		if err := notify(ctx, q, updated.SenderID, requestID, NotifyRequestAccepted); err != nil {
+			return err
 		}
 		contact, err := q.GetContact(ctx, updated.SenderID)
 		if errors.Is(err, pgx.ErrNoRows) {

@@ -8,6 +8,8 @@ import (
 
 	"sozhiteli.internal/interaction/internal/api"
 	"sozhiteli.internal/interaction/internal/config"
+	"sozhiteli.internal/interaction/internal/push"
+	"sozhiteli.internal/interaction/internal/store"
 	"sozhiteli.internal/interaction/migrations"
 	"sozhiteli.internal/platform/app"
 	"sozhiteli.internal/platform/auth"
@@ -46,7 +48,12 @@ func serve(ctx context.Context) error {
 		JWKSURL:  cfg.OIDCJWKSURL,
 		Audience: cfg.OIDCAudience,
 	})
-	publicAPI, err := api.NewHandler(logger, verifier, api.NewServer(pool, cfg.ContactRequestDailyLimit))
+	worker, err := push.New(ctx, store.New(pool), logger, cfg.PushSubscriber, cfg.ExpoPushAccessToken)
+	if err != nil {
+		return err
+	}
+	go worker.Run(ctx)
+	publicAPI, err := api.NewHandler(logger, verifier, api.NewServer(pool, cfg.ContactRequestDailyLimit).WithPushKey(worker.PublicKey()))
 	if err != nil {
 		return err
 	}

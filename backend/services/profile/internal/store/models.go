@@ -49,3 +49,25 @@ type ProfileDeletion struct {
 	FeedVersion int64
 	DeletedAt   time.Time
 }
+
+type ProfilePhoto struct {
+	UserID uuid.UUID
+	Jpeg   []byte
+}
+
+type RoomPhoto struct {
+	ID      uuid.UUID
+	OwnerID uuid.UUID
+	Slot    int16
+	Jpeg    []byte
+	Caption string
+	Hidden  bool
+}
+
+type RoomPhotoReport struct {
+	PhotoID    uuid.UUID
+	ReporterID uuid.UUID
+	Reason     string
+	CreatedAt  time.Time
+	ReviewedAt pgtype.Timestamptz
+}

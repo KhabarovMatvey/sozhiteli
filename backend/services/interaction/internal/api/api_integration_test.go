@@ -5,6 +5,7 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -210,6 +211,44 @@ func TestDailyLimit(t *testing.T) {
 	if rec.Header().Get("Retry-After") == "" {
 		t.Error("Retry-After is not set")
 	}
+}
+
+func TestRequestIntroductionRespectsContactConsent(t *testing.T) {
+	f := newDBFixture(t, 20)
+	sender := f.withContact(t, "intro_sender")
+	recipient := f.withContact(t, "intro_recipient")
+	_, rejected := f.doAs(sender.token, http.MethodPost, "/v1/contact-requests",
+		fmt.Sprintf(`{"recipient_id":%q,"introduction":"Напишите мне @intro_sender"}`, recipient.id))
+	expect(t, rejected, http.StatusUnprocessableEntity, "validation_failed")
+
+	const greeting = "Привет! У нас похожие условия поиска."
+	req, created := f.doAs(sender.token, http.MethodPost, "/v1/contact-requests",
+		fmt.Sprintf(`{"recipient_id":%q,"introduction":%q}`, recipient.id, " "+greeting+" "))
+	expect(t, created, http.StatusCreated, "")
+	openapitest.AssertResponse(t, f.spec, req, created)
+	got := decode[api.ContactRequest](t, created)
+	if got.Introduction == nil || *got.Introduction != greeting || got.CounterpartContact != nil {
+		t.Fatalf("pending request = %+v", got)
+	}
+
+	assertGreeting := func(token, direction string, visible bool) {
+		t.Helper()
+		req, list := f.doAs(token, http.MethodGet, "/v1/contact-requests?direction="+direction, "")
+		expect(t, list, http.StatusOK, "")
+		openapitest.AssertResponse(t, f.spec, req, list)
+		items := decode[api.ContactRequestPage](t, list).Items
+		if len(items) != 1 {
+			t.Fatalf("requests = %+v", items)
+		}
+		if intro := items[0].Introduction; visible && (intro == nil || *intro != greeting) || !visible && intro != nil {
+			t.Fatalf("introduction = %v, visible = %v", intro, visible)
+		}
+	}
+	assertGreeting(sender.token, "outgoing", true)
+	assertGreeting(recipient.token, "incoming", true)
+	f.block(t, recipient, sender)
+	assertGreeting(sender.token, "outgoing", false)
+	assertGreeting(recipient.token, "incoming", false)
 }
 
 // Two people pressing the button at the same moment must not end up with two

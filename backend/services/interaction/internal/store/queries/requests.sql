@@ -12,8 +12,9 @@ SELECT pg_advisory_xact_lock(
 -- name: ListRequestsBetween :many
 SELECT *
 FROM contact_request
-WHERE (sender_id = sqlc.arg(user_a) AND recipient_id = sqlc.arg(user_b))
-   OR (sender_id = sqlc.arg(user_b) AND recipient_id = sqlc.arg(user_a));
+WHERE status <> 'cancelled'
+  AND ((sender_id = sqlc.arg(user_a) AND recipient_id = sqlc.arg(user_b))
+    OR (sender_id = sqlc.arg(user_b) AND recipient_id = sqlc.arg(user_a)));
 
 -- name: CountRecentRequests :one
 -- Обслуживается индексом contact_request_outgoing_idx.
@@ -23,8 +24,8 @@ WHERE sender_id = sqlc.arg(sender_id)
   AND created_at > now() - interval '24 hours';
 
 -- name: InsertRequest :one
-INSERT INTO contact_request (sender_id, recipient_id)
-VALUES (sqlc.arg(sender_id), sqlc.arg(recipient_id))
+INSERT INTO contact_request (sender_id, recipient_id, introduction)
+VALUES (sqlc.arg(sender_id), sqlc.arg(recipient_id), sqlc.arg(introduction))
 RETURNING *;
 
 -- name: ListIncoming :many
@@ -36,16 +37,17 @@ SELECT r.id,
        r.status,
        r.created_at,
        r.responded_at,
+       (CASE WHEN blocked.value THEN '' ELSE r.introduction END)::text AS introduction,
        c.kind  AS counterpart_kind,
        c.value AS counterpart_value
 FROM contact_request r
-         LEFT JOIN contact c ON c.user_id = r.sender_id AND r.status = 'accepted'
-    -- Блокировка в любую сторону скрывает уже раскрытый контакт.
-    AND NOT EXISTS (SELECT 1
+         CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1
                     FROM user_block b
                     WHERE (b.blocker_id = r.sender_id AND b.blocked_id = r.recipient_id)
-                       OR (b.blocker_id = r.recipient_id AND b.blocked_id = r.sender_id))
+                       OR (b.blocker_id = r.recipient_id AND b.blocked_id = r.sender_id)) AS value) blocked
+         LEFT JOIN contact c ON c.user_id = r.sender_id AND r.status = 'accepted' AND NOT blocked.value
 WHERE r.recipient_id = sqlc.arg(user_id)
+  AND r.status <> 'cancelled'
   AND (sqlc.narg(counterpart_id)::uuid IS NULL OR r.sender_id = sqlc.narg(counterpart_id)::uuid)
   AND (r.created_at, r.id) < (sqlc.arg(after_created_at)::timestamptz, sqlc.arg(after_id)::uuid)
 ORDER BY r.created_at DESC, r.id DESC
@@ -58,15 +60,15 @@ SELECT r.id,
        r.status,
        r.created_at,
        r.responded_at,
+       (CASE WHEN blocked.value THEN '' ELSE r.introduction END)::text AS introduction,
        c.kind  AS counterpart_kind,
        c.value AS counterpart_value
 FROM contact_request r
-         LEFT JOIN contact c ON c.user_id = r.recipient_id AND r.status = 'accepted'
-    -- Блокировка в любую сторону скрывает уже раскрытый контакт.
-    AND NOT EXISTS (SELECT 1
+         CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1
                     FROM user_block b
                     WHERE (b.blocker_id = r.sender_id AND b.blocked_id = r.recipient_id)
-                       OR (b.blocker_id = r.recipient_id AND b.blocked_id = r.sender_id))
+                       OR (b.blocker_id = r.recipient_id AND b.blocked_id = r.sender_id)) AS value) blocked
+         LEFT JOIN contact c ON c.user_id = r.recipient_id AND r.status = 'accepted' AND NOT blocked.value
 WHERE r.sender_id = sqlc.arg(user_id)
   AND (sqlc.narg(counterpart_id)::uuid IS NULL OR r.recipient_id = sqlc.narg(counterpart_id)::uuid)
   AND (r.created_at, r.id) < (sqlc.arg(after_created_at)::timestamptz, sqlc.arg(after_id)::uuid)
@@ -83,8 +85,9 @@ WHERE id = sqlc.arg(id)
   AND status = 'pending'
 RETURNING *;
 
--- name: RequestExistsForRecipient :one
-SELECT EXISTS (SELECT 1
-               FROM contact_request
-               WHERE id = sqlc.arg(id)
-                 AND recipient_id = sqlc.arg(recipient_id)) AS found;
+-- name: CancelRequest :one
+UPDATE contact_request
+SET status = 'cancelled', responded_at = COALESCE(responded_at, now())
+WHERE id = sqlc.arg(id) AND sender_id = sqlc.arg(sender_id)
+  AND status IN ('pending', 'cancelled')
+RETURNING *;

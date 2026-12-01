@@ -1,0 +1,53 @@
+classDiagram
+    direction LR
+
+    namespace ProfileService {
+        class Profile["Profile · Поля анкеты"] {
+            +UUID UserID
+            +int16 BirthYear
+            +string Gender
+            +string Occupation
+            +string Districts
+            +string RoommateGender
+            +int32 QuestionnaireVersion
+            +JSON Habits
+            +string[] RequiredHabits
+            +int32? UtilitiesRub
+            +int32? DepositRub
+            +string PlaceNote
+            +DateTime CreatedAt
+            +DateTime UpdatedAt
+            +int64 FeedVersion
+        }
+        class Definition["Definition · Версия опросника"] {
+            +int32 Version
+            +Question[] Questions
+            +Check(answers) Violation[]
+        }
+        class Question["Question · Вопрос"] {
+            +string Code
+            +string Title
+            +Option[] Options
+        }
+        class Option["Option · Вариант ответа"] {
+            +string Code
+            +string Label
+        }
+        class Violation["Violation · Ошибка ответа"] {
+            +string QuestionCode
+            +string Code
+        }
+    }
+
+    Profile "0..*" --> "1" Definition : QuestionnaireVersion
+    Definition "1" *-- "1..*" Question : Questions
+    Question "1" *-- "1..*" Option : Options
+    Definition ..> Violation : возвращает Check
+    Profile ..> Question : ключи Habits и RequiredHabits
+    Profile ..> Option : значения Habits
+
+    style Profile fill:#eff6ff,stroke:#2563eb,color:#172554
+    style Definition fill:#eff6ff,stroke:#2563eb,color:#172554
+    style Question fill:#eff6ff,stroke:#2563eb,color:#172554
+    style Option fill:#eff6ff,stroke:#2563eb,color:#172554
+    style Violation fill:#fff7ed,stroke:#c2410c,color:#7c2d12

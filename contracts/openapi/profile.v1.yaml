@@ -20,9 +20,167 @@ tags:
     description: Справочные данные для заполнения анкеты
   - name: profile
     description: Собственная анкета текущего пользователя
+  - name: photos
+    description: Фото профиля и аватары участников поиска
   - name: admin
     description: Просмотр и изменение данных администратором с ролью sozhiteli-admin
 paths:
+  /v1/me/room-photos:
+    get:
+      tags: [photos]
+      operationId: listMyRoomPhotos
+      summary: Моя галерея свободного места
+      x-implementation-status: implemented
+      responses:
+        '200':
+          description: Фотографии владельца
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomPhotoGallery'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [photos]
+      operationId: addRoomPhoto
+      summary: Добавить фото в анкету со свободным местом
+      x-implementation-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoomPhotoInput'
+      responses:
+        '201':
+          description: Добавленная фотография
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomPhoto'
+        '409':
+          description: Нет активного сценария свободного места или галерея заполнена
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/room-photos/{photo_id}:
+    delete:
+      tags: [photos]
+      operationId: deleteMyRoomPhoto
+      summary: Удалить своё фото комнаты
+      x-implementation-status: implemented
+      parameters:
+        - $ref: '#/components/parameters/PhotoId'
+      responses:
+        '204':
+          description: Фото удалено или отсутствовало
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/room-photos/{user_id}:
+    get:
+      tags: [photos]
+      operationId: listRoomPhotos
+      summary: Галерея участника с видимой анкетой свободного места
+      x-implementation-status: implemented
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Доступные фотографии
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomPhotoGallery'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/room-photos/{photo_id}/reports:
+    post:
+      tags: [photos]
+      operationId: reportRoomPhoto
+      summary: Пожаловаться на конкретный снимок
+      x-implementation-status: implemented
+      parameters:
+        - $ref: '#/components/parameters/PhotoId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  enum: [irrelevant, inappropriate, personal_data, other]
+      responses:
+        '204':
+          description: Жалоба сохранена
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/admin/room-photo-reports:
+    get:
+      tags: [admin]
+      operationId: listRoomPhotoReports
+      summary: Фото с открытыми жалобами
+      x-implementation-status: implemented
+      responses:
+        '200':
+          description: До двадцати снимков с жалобами
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RoomPhotoReport'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/admin/room-photo-reports/{photo_id}:
+    put:
+      tags: [admin]
+      operationId: moderateRoomPhoto
+      summary: Закрыть жалобы и при необходимости скрыть снимок
+      x-implementation-status: implemented
+      parameters:
+        - $ref: '#/components/parameters/PhotoId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [hide]
+              properties:
+                hide:
+                  type: boolean
+      responses:
+        '204':
+          description: Жалобы обработаны
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/admin/users:
     get:
       tags: [admin]
@@ -332,8 +490,133 @@ paths:
           $ref: '#/components/responses/UnprocessableEntity'
         default:
           $ref: '#/components/responses/Error'
+  /v1/me/profile/photo:
+    get:
+      tags: [photos]
+      operationId: getMyProfilePhoto
+      summary: Фото текущего пользователя
+      x-implementation-status: implemented
+      responses:
+        '200':
+          description: Сохранённое фото
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfilePhoto'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Фото ещё не загружено (code = photo_not_found)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      tags: [photos]
+      operationId: putMyProfilePhoto
+      summary: Загрузить или заменить фото профиля
+      description: |
+        Сначала нужно сохранить анкету. Сервер проверяет JPEG и заново кодирует
+        изображение без исходных метаданных. Одновременно хранится одно фото.
+      x-implementation-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfilePhoto'
+      responses:
+        '200':
+          description: Сохранённое фото
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfilePhoto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Анкета ещё не создана (code = profile_not_found)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      tags: [photos]
+      operationId: deleteMyProfilePhoto
+      summary: Удалить фото текущего пользователя
+      x-implementation-status: implemented
+      responses:
+        '204':
+          description: Фото отсутствует. Повторное удаление возвращает тот же статус.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/profile-photos/lookup:
+    post:
+      tags: [photos]
+      operationId: lookupProfilePhotos
+      summary: Получить фотографии участников поиска по идентификаторам
+      description: |
+        Доступно пользователю с сохранённой анкетой. В ответ попадают только
+        загруженные фото анкет со статусом searching. Фото скрытой анкеты
+        её владелец получает через getMyProfilePhoto.
+      x-implementation-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [user_ids]
+              properties:
+                user_ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  uniqueItems: true
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        '200':
+          description: Доступные фотографии. При отсутствии анкеты у запрашивающего список пуст.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 20
+                    items:
+                      $ref: '#/components/schemas/CandidatePhoto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Error'
 components:
   parameters:
+    PhotoId:
+      name: photo_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     AdminLimit:
       name: limit
       in: query
@@ -389,6 +672,79 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
   schemas:
+    RoomPhotoInput:
+      type: object
+      required: [jpeg_base64]
+      properties:
+        jpeg_base64:
+          type: string
+          minLength: 4
+          maxLength: 61440
+          description: JPEG до 640 пикселей по длинной стороне, до 45 КиБ после декодирования.
+        caption:
+          type: string
+          maxLength: 80
+    RoomPhoto:
+      type: object
+      required: [id, jpeg_base64, caption, hidden]
+      properties:
+        id:
+          type: string
+          format: uuid
+        jpeg_base64:
+          type: string
+          minLength: 4
+          maxLength: 61440
+        caption:
+          type: string
+          maxLength: 80
+        hidden:
+          type: boolean
+    RoomPhotoGallery:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 5
+          items:
+            $ref: '#/components/schemas/RoomPhoto'
+    RoomPhotoReport:
+      type: object
+      required: [photo, owner_id, reasons]
+      properties:
+        photo:
+          $ref: '#/components/schemas/RoomPhoto'
+        owner_id:
+          type: string
+          format: uuid
+        reasons:
+          type: array
+          items:
+            type: string
+    ProfilePhoto:
+      type: object
+      additionalProperties: false
+      required: [jpeg_base64]
+      properties:
+        jpeg_base64:
+          type: string
+          minLength: 4
+          maxLength: 61440
+          description: JPEG в стандартном Base64 без префикса data URL. До 384 × 384 пикселей и 45 КиБ после декодирования.
+    CandidatePhoto:
+      type: object
+      additionalProperties: false
+      required: [user_id, jpeg_base64]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        jpeg_base64:
+          type: string
+          minLength: 4
+          maxLength: 61440
+          description: Нормализованный JPEG в стандартном Base64 без префикса data URL.
     AdminUser:
       type: object
       additionalProperties: false

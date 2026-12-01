@@ -1,8 +1,16 @@
 'use client';
 
-import { type MatchingSchemas, type Problem, type ProfileSchemas, formatBudget } from '@sozhiteli/api-client';
+import {
+  type MatchingSchemas,
+  type Problem,
+  type ProfileSchemas,
+  formatBudget,
+  networkProblem,
+} from '@sozhiteli/api-client';
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { candidateFilters, emptyCandidateFilters } from '@sozhiteli/api-client';
+import { useProfilePhotos } from '@sozhiteli/api-client/profile-photo';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { CandidateTile, cityName, shortDay } from '@/components/candidate-summary';
 import { FavoritesList } from '@/components/favorites-list';
@@ -67,34 +75,65 @@ function CandidatesScreen() {
   const blocks = useBlocks();
   const favorites = useFavorites();
   const [mode, setMode] = useState<'feed' | 'favorites'>('feed');
-  const [districtDraft, setDistrictDraft] = useState('');
-  const [district, setDistrict] = useState('');
+  const [draft, setDraft] = useState(emptyCandidateFilters);
+  const [filters, setFilters] = useState(emptyCandidateFilters);
+  const filterError = candidateFilters(draft).error;
+  const [sort, setSort] = useState<'recent' | 'recommended'>('recent');
+  const request = useRef<AbortController>(null);
+  const visible = items.filter((card) => !blocks.ids?.has(card.user_id));
+  const photos = useProfilePhotos(
+    api.profile,
+    blocks.ids && mode === 'feed' ? visible.map((card) => card.user_id) : [],
+  );
 
   const load = useCallback(
     async (cursor: string | null) => {
+      request.current?.abort();
+      const controller = new AbortController();
+      request.current = controller;
       setLoading(true);
-      const filter = district.length >= 2 ? { district } : {};
-      const { data, error } = await api.matching.GET('/v1/candidates', {
-        params: { query: cursor ? { cursor, ...filter } : filter },
-      });
-      setLoading(false);
-      if (!data) {
-        setProblem(error ?? null);
-        return;
-      }
       setProblem(null);
-      setItems((prev) => (cursor ? [...prev, ...data.items] : data.items));
-      setNext(data.next_cursor);
+      if (!cursor) {
+        setItems([]);
+        setNext(null);
+      }
+      try {
+        const { data, error } = await api.matching.GET('/v1/candidates', {
+          params: {
+            query: {
+              sort,
+              cursor: cursor ?? undefined,
+              ...candidateFilters(filters).query,
+            },
+          },
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        if (!data) {
+          setProblem(error ?? networkProblem);
+          return;
+        }
+        setItems((prev) => (cursor ? [...prev, ...data.items] : data.items));
+        setNext(data.next_cursor);
+      } catch {
+        if (!controller.signal.aborted) setProblem(networkProblem);
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
     },
-    [api, district],
+    [api, filters, sort],
   );
 
   useEffect(() => {
-    // Первая страница и собственная анкета при открытии экрана и смене фильтра.
+    // Первая страница при смене фильтра или сортировки.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load(null);
+    return () => request.current?.abort();
+  }, [load]);
+
+  useEffect(() => {
     api.profile.GET('/v1/me/profile').then(({ data }) => setProfile(data ?? null));
-  }, [api, load]);
+  }, [api]);
 
   if (problem?.code === 'profile_not_ready') {
     return (
@@ -117,8 +156,6 @@ function CandidatesScreen() {
   if (problem) return <ErrorMessage problem={problem} />;
 
   const city = profile ? cityName(cities.data, profile.city_id) : undefined;
-  // Заблокированных убирает клиент: выдача Matching о блокировках не знает.
-  const visible = items.filter((card) => !blocks.ids?.has(card.user_id));
 
   return (
     <div className="layout-sidebar">
@@ -126,7 +163,6 @@ function CandidatesScreen() {
       <section>
         <div className="page-head">
           <h1>Соседи{city ? ` в городе ${city}` : ''}</h1>
-          {!loading && visible.length > 0 && <span className="muted">новые анкеты сверху</span>}
         </div>
         <div className="tabs mb-16" role="tablist">
           <button type="button" role="tab" aria-selected={mode === 'feed'} onClick={() => setMode('feed')}>
@@ -146,42 +182,112 @@ function CandidatesScreen() {
           </button>
         </div>
         {mode === 'favorites' ? (
-          <FavoritesList ids={[...(favorites.ids ?? [])]} cities={cities.data} />
+          <FavoritesList ids={[...(favorites.ids ?? [])]} cities={cities.data} blockedIds={blocks.ids} />
         ) : (
           <>
+            <label className="row mb-12">
+              <span className="small muted">Сортировка</span>
+              <select
+                className="input"
+                value={sort}
+                onChange={(e) => setSort(e.target.value === 'recommended' ? 'recommended' : 'recent')}
+              >
+                <option value="recent">Сначала новые</option>
+                <option value="recommended">Рекомендации</option>
+              </select>
+            </label>
+            {sort === 'recommended' && (
+              <p className="small muted mb-16">
+                Выше анкеты с большим числом бытовых совпадений и меньшим числом различий.
+              </p>
+            )}
             <form
-              className="admin-search mb-16"
+              className="panel stack mb-16"
               onSubmit={(e) => {
                 e.preventDefault();
-                setDistrict(districtDraft.trim());
+                if (!filterError) setFilters(draft);
               }}
             >
-              <label className="admin-search-field">
-                <span className="small muted">Район</span>
-                <input
-                  className="input"
-                  type="search"
-                  maxLength={50}
-                  placeholder="Например: центр"
-                  value={districtDraft}
-                  onChange={(e) => setDistrictDraft(e.target.value)}
-                />
-              </label>
-              <button className="btn" type="submit">
-                Показать
-              </button>
-              {district && (
+              <div className="candidate-filter-grid">
+                <label className="stack stack-tight">
+                  <span className="small muted">Район</span>
+                  <input
+                    className="input"
+                    type="search"
+                    maxLength={50}
+                    placeholder="Например: центр"
+                    value={draft.district}
+                    onChange={(e) => setDraft({ ...draft, district: e.target.value })}
+                  />
+                </label>
+                <label className="stack stack-tight">
+                  <span className="small muted">Бюджет от, ₽</span>
+                  <input
+                    className="input"
+                    inputMode="numeric"
+                    maxLength={7}
+                    value={draft.budget_min}
+                    onChange={(e) => setDraft({ ...draft, budget_min: e.target.value })}
+                  />
+                </label>
+                <label className="stack stack-tight">
+                  <span className="small muted">Бюджет до, ₽</span>
+                  <input
+                    className="input"
+                    inputMode="numeric"
+                    maxLength={7}
+                    value={draft.budget_max}
+                    onChange={(e) => setDraft({ ...draft, budget_max: e.target.value })}
+                  />
+                </label>
+                <label className="stack stack-tight">
+                  <span className="small muted">Дата заселения</span>
+                  <input
+                    className="input"
+                    type="date"
+                    value={draft.move_in}
+                    onChange={(e) => setDraft({ ...draft, move_in: e.target.value })}
+                  />
+                </label>
+                <label className="stack stack-tight">
+                  <span className="small muted">Тип предложения</span>
+                  <select
+                    className="input"
+                    value={draft.scenario}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      setDraft({
+                        ...draft,
+                        scenario: value === 'pair' || value === 'room_offer' ? value : '',
+                      });
+                    }}
+                  >
+                    <option value="">Все варианты</option>
+                    <option value="pair">Ищет соседа</option>
+                    <option value="room_offer">Есть свободное место</option>
+                  </select>
+                </label>
+              </div>
+              {filterError && (
+                <p className="small alert" role="alert">
+                  {filterError}
+                </p>
+              )}
+              <div className="row">
+                <button className="btn btn-primary" type="submit" disabled={Boolean(filterError)}>
+                  Показать анкеты
+                </button>
                 <button
                   className="btn btn-ghost"
                   type="button"
                   onClick={() => {
-                    setDistrictDraft('');
-                    setDistrict('');
+                    setDraft(emptyCandidateFilters);
+                    setFilters(emptyCandidateFilters);
                   }}
                 >
                   Сбросить
                 </button>
-              )}
+              </div>
             </form>
             {loading && items.length === 0 ? (
               <TilesSkeleton />
@@ -196,7 +302,7 @@ function CandidatesScreen() {
               <ul className="grid-cards">
                 {visible.map((card) => (
                   <li key={card.user_id}>
-                    <CandidateTile card={card} cities={cities.data} />
+                    <CandidateTile card={card} cities={cities.data} photo={photos[card.user_id]} />
                   </li>
                 ))}
               </ul>
