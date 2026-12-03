@@ -1,7 +1,7 @@
 {
   "realm": "sozhiteli",
   "enabled": true,
-  "displayName": "Сожители",
+  "displayName": "Уживемся",
   "loginTheme": "sozhiteli",
   "internationalizationEnabled": true,
   "supportedLocales": [

@@ -14,8 +14,9 @@ import './modern.css';
 const manrope = Manrope({ subsets: ['latin', 'cyrillic'], variable: '--font-sans', display: 'swap' });
 
 export const metadata: Metadata = {
-  title: 'Сожители — соседи для совместной аренды',
+  title: 'Уживемся — соседи для совместной аренды',
   description: 'Найдите соседа для совместной аренды и заранее узнайте, совпадают ли ваши бытовые привычки',
+  icons: { icon: { url: '/uzhivemsya-mark.svg', type: 'image/svg+xml', sizes: 'any' } },
 };
 
 export default async function RootLayout({ children }: { children: ReactNode }) {

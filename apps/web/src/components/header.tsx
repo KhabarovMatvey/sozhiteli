@@ -13,21 +13,9 @@ import { DesignSwitch } from './design-switch';
 
 export function Logo() {
   return (
-    <Link href="/" className="logo" aria-label="Сожители — на главную">
-      <span className="logo-mark" aria-hidden="true">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-          <path
-            d="M3 11.5 12 4l9 7.5"
-            stroke="currentColor"
-            strokeWidth="2.4"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <circle cx="9" cy="15" r="2.6" fill="currentColor" />
-          <circle cx="15" cy="15" r="2.6" fill="currentColor" />
-        </svg>
-      </span>
-      сожители
+    <Link href="/" className="logo" aria-label="Уживемся — на главную">
+      <span className="logo-mark" aria-hidden="true" />
+      Уживемся
     </Link>
   );
 }

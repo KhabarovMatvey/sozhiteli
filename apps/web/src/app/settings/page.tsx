@@ -87,7 +87,7 @@ export default function Settings() {
         </div>
         <PushSettings />
         <div className="mt-16">
-          <a className="btn" href="/downloads/sozhiteli-android.apk" download>
+          <a className="btn" href="/downloads/sozhiteli-android.apk" download="uzhivemsya-android.apk">
             Скачать для Android
           </a>
         </div>

@@ -155,7 +155,7 @@ func (w *Worker) send(ctx context.Context, job store.ClaimPushDeliveriesRow) (re
 	} else if job.Kind == "request_accepted" {
 		body = "Ваш запрос на знакомство приняли."
 	}
-	alert := notification{Title: "Сожители", Body: body, RequestID: job.RequestID.String(), Kind: job.Kind}
+	alert := notification{Title: "Уживемся", Body: body, RequestID: job.RequestID.String(), Kind: job.Kind}
 	if job.Provider == "expo" {
 		return w.sendExpo(ctx, job.Destination, alert)
 	}

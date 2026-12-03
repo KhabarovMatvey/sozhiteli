@@ -31,7 +31,7 @@
 		handle @apk {
 			header {
 				Content-Type application/vnd.android.package-archive
-				Content-Disposition "attachment; filename=sozhiteli-android.apk"
+				Content-Disposition "attachment; filename=uzhivemsya-android.apk"
 				Cache-Control "no-cache"
 				X-Content-Type-Options nosniff
 			}

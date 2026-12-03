@@ -92,10 +92,8 @@ export function Brand() {
   const t = useTheme();
   return (
     <View style={styles.brand}>
-      <View style={[styles.brandMark, { backgroundColor: t.accent }]}>
-        <Text style={{ color: t.accentText, fontSize: 22, fontWeight: '700' }}>⌂</Text>
-      </View>
-      <Text style={{ color: t.text, fontSize: 20, fontWeight: '900', letterSpacing: -0.5 }}>сожители</Text>
+      <Image source={require('../../assets/brand-mark.png')} style={styles.brandMark} accessible={false} />
+      <Text style={{ color: t.text, fontSize: 20, fontWeight: '900', letterSpacing: -0.5 }}>Уживемся</Text>
     </View>
   );
 }
@@ -562,7 +560,7 @@ export function matchText(card: Card): string {
 export const styles = StyleSheet.create({
   screen: { padding: 20, paddingBottom: 28, gap: 16, width: '100%', maxWidth: 640, alignSelf: 'center' },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  brandMark: { width: 32, height: 32, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  brandMark: { width: 32, height: 32 },
   pageTitle: { gap: 7 },
   titleText: { fontSize: 32, lineHeight: 36, fontWeight: '900', letterSpacing: -0.7 },
   heading: { marginTop: 8 },

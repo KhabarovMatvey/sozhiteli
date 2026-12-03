@@ -911,7 +911,7 @@ function Dashboard() {
         <div>
           <p className="admin-eyebrow">УПРАВЛЕНИЕ ПРОЕКТОМ</p>
           <h1>Администрирование</h1>
-          <p className="muted">Пользователи, данные и состояние сервисов «Сожители».</p>
+          <p className="muted">Пользователи, данные и состояние сервиса «Уживемся».</p>
         </div>
         <button className="btn btn-ghost" type="button" onClick={() => setRevision((value) => value + 1)}>
           Обновить данные ↻

@@ -11,8 +11,9 @@ self.addEventListener('push', (event) => {
       : undefined;
   const path = id && alert.kind === 'chat_message' ? `/requests/${id}/chat` : '/notifications';
   event.waitUntil(
-    self.registration.showNotification('Сожители', {
+    self.registration.showNotification('Уживемся', {
       body: typeof alert.body === 'string' ? alert.body : 'У вас новое уведомление.',
+      icon: '/uzhivemsya-mark.svg',
       tag: id ? `${alert.kind}-${id}` : 'sozhiteli',
       data: { path },
     }),

@@ -66,7 +66,11 @@ export default function HomePage() {
             >
               {signIn === 'pending' ? 'Открываем вход…' : 'Найти соседа'}
             </button>
-            <a className="btn btn-lg" href="/downloads/sozhiteli-android.apk" download>
+            <a
+              className="btn btn-lg"
+              href="/downloads/sozhiteli-android.apk"
+              download="uzhivemsya-android.apk"
+            >
               Скачать для Android
             </a>
           </div>

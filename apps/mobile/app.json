@@ -1,8 +1,9 @@
 {
   "expo": {
-    "name": "Сожители",
+    "name": "Уживемся",
     "slug": "sozhiteli",
-    "version": "0.1.1",
+    "version": "0.1.2",
+    "icon": "./assets/icon.png",
     "scheme": "sozhiteli",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
@@ -12,7 +13,12 @@
     },
     "android": {
       "package": "app.sozhiteli.mobile",
-      "versionCode": 3
+      "versionCode": 4,
+      "adaptiveIcon": {
+        "backgroundColor": "#154737",
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "monochromeImage": "./assets/adaptive-icon-monochrome.png"
+      }
     },
     "plugins": [
       "expo-router",
@@ -22,7 +28,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Разрешите «Сожителям» выбрать фотографию для вашей анкеты.",
+          "photosPermission": "Разрешите приложению «Уживемся» доступ к фотографиям для вашей анкеты.",
           "cameraPermission": false,
           "microphonePermission": false
         }
@@ -30,7 +36,8 @@
     ],
     "web": {
       "bundler": "metro",
-      "output": "single"
+      "output": "single",
+      "favicon": "./assets/brand-mark.png"
     },
     "extra": {
       "router": {},

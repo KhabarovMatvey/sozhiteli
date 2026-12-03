@@ -191,11 +191,8 @@ p {
 .logo-mark {
   width: 34px;
   height: 34px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, var(--primary) 0%, var(--accent) 100%);
-  display: grid;
-  place-items: center;
-  color: #fff;
+  flex: none;
+  background: url('/uzhivemsya-mark.svg') center / contain no-repeat;
 }
 
 .site-nav {

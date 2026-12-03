@@ -1,4 +1,4 @@
-# Сожители
+# Уживемся
 
 Сервис поиска соседа для совместной аренды жилья. Два сценария: найти человека, чтобы вместе
 снять квартиру, или найти жильца на свободное место в уже снятой квартире (с арендой,
@@ -904,6 +904,9 @@ sudo sh scripts/keycloak-admin-setup.sh          # один раз: вход в 
 
 **Консоль Keycloak** — через SSH-туннель: `ssh -L 8081:127.0.0.1:8081 user@IP`, затем
 http://localhost:8081/id/admin/ (логин и пароль — `KEYCLOAK_ADMIN_*` в `.env`).
+
+При обновлении действующего realm `sozhiteli` задайте **Realm settings → General → Display name**
+«Уживемся». Keycloak [пропускает существующий realm при импорте на старте](https://www.keycloak.org/server/importExport#importing-a-realm-during-startup).
 
 **Резервные копии.** `sudo sh scripts/backup.sh` делает `pg_dump` четырёх баз в
 `/var/backups/sozhiteli/<время>/`, проверяет читаемость и удаляет копии старше 14 дней.

@@ -42,7 +42,7 @@ export function LoginWebView({
       <View style={[styles.screen, { backgroundColor: t.surface }]}>
         <View style={[styles.bar, { borderColor: t.line }]}>
           <T bold size={16}>
-            Вход в «Сожители»
+            Вход в «Уживемся»
           </T>
           <Pressable accessibilityRole="button" onPress={onCancel} hitSlop={12}>
             <Text style={{ color: t.accent, fontSize: 16, fontWeight: '600' }}>Отмена</Text>
