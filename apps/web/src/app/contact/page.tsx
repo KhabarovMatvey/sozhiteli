@@ -75,8 +75,7 @@ function ContactScreen() {
       <form onSubmit={submit} className="stack">
         <section className="panel form-section">
           <p className="info">
-            🔒 Контакт увидит только тот, с кем вы взаимно согласились обменяться контактами. Просмотр вашей
-            анкеты его не раскрывает.
+            Ваш контакт увидят только те, с кем вы договорились обменяться контактами.
           </p>
           <div className="field">
             <span className="label">Где с вами связаться</span>

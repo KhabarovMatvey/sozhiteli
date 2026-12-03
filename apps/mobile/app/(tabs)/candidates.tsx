@@ -103,7 +103,7 @@ function Filters({
       {error && <Note>{error}</Note>}
       <Button
         primary
-        title="Показать анкеты →"
+        title="Показать анкеты"
         disabled={Boolean(error)}
         onPress={() => apply(draft, sortDraft)}
       />
@@ -214,7 +214,7 @@ export default function CandidatesScreen() {
   if (mode === 'feed' && problem?.code === 'profile_not_ready') {
     return (
       <Screen>
-        <Note kind="empty" icon="📝">
+        <Note kind="empty">
           <T bold size={18}>
             Сначала заполните анкету
           </T>
@@ -246,7 +246,7 @@ export default function CandidatesScreen() {
         <PageTitle title="Избранное" />
         {modeSwitch}
         {shown.length === 0 ? (
-          <Note kind="empty" icon="☆">
+          <Note kind="empty">
             <T muted>Сохраняйте интересных людей кнопкой «В избранное» на их карточке.</T>
           </Note>
         ) : (
@@ -269,8 +269,8 @@ export default function CandidatesScreen() {
   return (
     <Screen>
       <PageTitle
-        title={'Найдите\nсвоего человека.'}
-        description="Начните с условий, затем сравните привычки."
+        title="Подходящие соседи"
+        description="Уточните условия поиска или откройте анкету, чтобы сравнить привычки."
       />
       {modeSwitch}
       <View style={styles.filterRow}>
@@ -293,7 +293,7 @@ export default function CandidatesScreen() {
       ) : loading && items.length === 0 ? (
         <Loading />
       ) : visible.length === 0 && !next ? (
-        <Note kind="empty" icon="⌕">
+        <Note kind="empty">
           <T bold size={18}>
             Пока нет совпадений
           </T>

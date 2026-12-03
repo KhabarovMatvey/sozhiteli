@@ -1,45 +1,44 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
-import { avatarTone } from '@/components/avatar';
 import { Loading } from '@/components/states';
 import { useAuth } from '@/lib/auth';
 
 const features = [
   {
-    icon: '🏠',
-    tone: 'soft-primary',
-    title: 'Только подходящие по условиям',
-    text: 'Город, бюджет, сроки заселения и пол соседа — неподходящих вы просто не увидите.',
+    title: 'Условия аренды',
+    text: 'В поиске учитываются город, бюджет, сроки заселения и пол соседа.',
   },
   {
-    icon: '🧽',
-    tone: 'soft-accent',
-    title: 'Привычки видно сразу',
-    text: 'Уборка, гости, шум, режим сна, курение — 11 вопросов, и вы заранее знаете, о чём договариваться.',
+    title: 'Привычки дома',
+    text: 'Сравните ответы про уборку, гостей, шум, режим сна и курение.',
   },
   {
-    icon: '🤝',
-    tone: 'soft-warning',
     title: 'Контакты — по согласию',
-    text: 'Telegram или ВКонтакте открываются, только когда оба захотели продолжить общение.',
+    text: 'Telegram или ВКонтакте станут видны, когда оба согласятся обменяться контактами.',
   },
-];
-
-const preview = [
-  { id: 'alina', name: 'Алина', line: 'Совпадает 7 из 8', budget: '12 000 – 15 000 ₽' },
-  { id: 'p2', name: 'Максим', line: 'Совпадает 5 из 8', budget: '10 000 – 13 000 ₽' },
 ];
 
 export default function HomePage() {
   const auth = useAuth();
   const router = useRouter();
+  const [signIn, setSignIn] = useState<'idle' | 'pending' | 'error'>('idle');
 
   useEffect(() => {
     if (auth.status === 'authenticated') router.replace('/candidates');
   }, [auth.status, router]);
+
+  async function startSignIn() {
+    setSignIn('pending');
+    try {
+      await auth.signIn();
+      setSignIn('idle');
+    } catch {
+      setSignIn('error');
+    }
+  }
 
   if (auth.status !== 'anonymous') {
     return (
@@ -53,55 +52,60 @@ export default function HomePage() {
     <main className="page">
       <section className="hero">
         <div className="stack">
-          <h1 className="classic-copy">Найдите соседа, с которым уживётесь</h1>
-          <h1 className="modern-copy">
-            Делите аренду.
-            <br />
-            Совпадайте в быту.
-          </h1>
-          <p className="muted lead classic-copy">
-            Заполните короткую анкету об условиях и бытовых привычках — и ещё до первого сообщения увидите, в
-            чём вы совпадаете с другими, а о чём придётся договориться.
-          </p>
-          <p className="muted lead modern-copy">
-            Найдите соседа, с которым можно заранее обсудить привычки, расходы и правила дома.
+          <h1>Найдите соседа для совместной аренды</h1>
+          <p className="muted lead">
+            Укажите бюджет и сроки переезда. По анкетам вы увидите, какие бытовые привычки совпадают и что
+            стоит обсудить.
           </p>
           <div className="row">
-            <button type="button" className="btn btn-primary btn-lg" onClick={() => void auth.signIn()}>
-              Найти соседа
+            <button
+              type="button"
+              className="btn btn-primary btn-lg"
+              disabled={signIn === 'pending'}
+              onClick={() => void startSignIn()}
+            >
+              {signIn === 'pending' ? 'Открываем вход…' : 'Найти соседа'}
             </button>
             <a className="btn btn-lg" href="/downloads/sozhiteli-android.apk" download>
               Скачать для Android
             </a>
           </div>
+          {signIn === 'error' && (
+            <p className="alert" role="alert">
+              Не удалось открыть страницу входа. Попробуйте ещё раз.
+            </p>
+          )}
         </div>
-        <div className="hero-art" aria-hidden="true">
-          {preview.map((p) => (
-            <div key={p.id} className="tile tile-row">
-              <div className={`tile-cover ${avatarTone(p.id)}`}>
-                <span className="avatar-initials">{p.name[0]}</span>
-              </div>
-              <div className="tile-body">
-                <span className="tile-title">{p.name}</span>
-                <span className="tile-price">{p.budget}</span>
-                <span className="chip chip-good">{p.line}</span>
-              </div>
+        <aside className="profile-preview" aria-labelledby="sample-profile">
+          <h2 id="sample-profile" className="small muted">
+            Пример анкеты
+          </h2>
+          <p className="profile-preview-name">Алина, 24 года</p>
+          <dl className="profile-preview-facts">
+            <div>
+              <dt>Район</dt>
+              <dd>Центральный</dd>
             </div>
-          ))}
-        </div>
+            <div>
+              <dt>Бюджет на человека</dt>
+              <dd>12 000–15 000 ₽ в месяц</dd>
+            </div>
+          </dl>
+          <div className="profile-preview-match">
+            <p><strong>7 из 8</strong> ответов о привычках совпали</p>
+            <p className="small muted">Стоит обсудить, как часто звать гостей.</p>
+          </div>
+        </aside>
       </section>
 
-      <section className="features">
+      <ul className="features" role="list">
         {features.map((f) => (
-          <div key={f.title} className="feature">
-            <span className={`feature-icon ${f.tone}`} aria-hidden="true">
-              {f.icon}
-            </span>
-            <h3>{f.title}</h3>
+          <li key={f.title} className="feature">
+            <h2>{f.title}</h2>
             <p className="muted">{f.text}</p>
-          </div>
+          </li>
         ))}
-      </section>
+      </ul>
     </main>
   );
 }

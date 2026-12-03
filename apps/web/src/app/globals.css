@@ -11,11 +11,11 @@
   --surface: #ffffff;
   --surface-muted: #f5f5f5;
   --text: #1a1a1a;
-  --text-muted: #757575;
+  --text-muted: #666666;
   --line: #e4e4e4;
 
-  --primary: #0a8cf0;
-  --primary-hover: #0077d1;
+  --primary: #066cbc;
+  --primary-hover: #00599e;
   --primary-soft: #e7f3ff;
   --accent: #00b956;
   --accent-hover: #00a24b;
@@ -424,16 +424,21 @@ textarea.input {
   display: flex;
   flex-direction: column;
   color: var(--text);
-  transition:
-    box-shadow 0.15s,
-    transform 0.15s;
   height: 100%;
 }
 
 .tile:hover {
   box-shadow: var(--shadow-hover);
-  transform: translateY(-2px);
   color: var(--text);
+}
+
+.tile:hover .tile-title {
+  text-decoration: underline;
+}
+
+.tile:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
 }
 
 .tile-cover {
@@ -866,6 +871,13 @@ textarea.input {
   min-height: 320px;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    background: var(--surface-muted);
+    animation: none;
+  }
+}
+
 @keyframes shimmer {
   from {
     background-position: 200% 0;
@@ -981,7 +993,7 @@ textarea.input {
   border-radius: 24px;
   padding: 48px;
   display: grid;
-  grid-template-columns: 1.2fr 1fr;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
   gap: 32px;
   align-items: center;
   box-shadow: var(--shadow);
@@ -992,9 +1004,65 @@ textarea.input {
   line-height: 1.1;
 }
 
-.hero-art {
+.profile-preview {
   display: grid;
-  gap: 12px;
+  gap: 14px;
+  padding: 22px 24px;
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--primary);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+}
+
+.profile-preview-name {
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.profile-preview-facts {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+
+.profile-preview-facts dt {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.profile-preview-facts dd {
+  margin: 0;
+  font-weight: 700;
+}
+
+.profile-preview-match {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  display: grid;
+  gap: 4px;
+}
+
+.profile-preview-match strong {
+  color: var(--primary);
+}
+
+.features {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 24px;
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.feature {
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+}
+
+.feature h2 {
+  margin-bottom: 6px;
+  font-size: 16px;
 }
 
 @media (max-width: 860px) {
@@ -1008,68 +1076,39 @@ textarea.input {
   }
 }
 
-.features {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: var(--gap);
-  margin-top: 24px;
+@media (max-width: 600px) {
+  .features {
+    grid-template-columns: 1fr;
+  }
 }
 
-.feature {
-  background: var(--surface);
-  border-radius: var(--radius-l);
-  padding: 22px;
-  box-shadow: var(--shadow);
-  display: grid;
-  gap: 8px;
-}
-
-.feature-icon {
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  display: grid;
-  place-items: center;
-  font-size: 22px;
-}
-
-/* ---------- цвета аватаров и иконок ----------
+/* ---------- цвета аватаров ----------
    Цвет выбирается по id пользователя (components/avatar.tsx). Классы вместо
    атрибута style: CSP запрещает инлайновые стили (src/proxy.ts). */
 
 .tone-0 {
-  background: linear-gradient(135deg, #5b8def 0%, #3a5fd6 100%);
+  background: #345bb0;
 }
 .tone-1 {
-  background: linear-gradient(135deg, #2ec4a7 0%, #14917a 100%);
+  background: #157762;
 }
 .tone-2 {
-  background: linear-gradient(135deg, #f2994a 0%, #e0622b 100%);
+  background: #9e4b22;
 }
 .tone-3 {
-  background: linear-gradient(135deg, #b06ef0 0%, #7c45d6 100%);
+  background: #7047a8;
 }
 .tone-4 {
-  background: linear-gradient(135deg, #ef6f8a 0%, #d4405f 100%);
+  background: #a23c56;
 }
 .tone-5 {
-  background: linear-gradient(135deg, #4fb3e8 0%, #2a86c4 100%);
+  background: #23698f;
 }
 .tone-6 {
-  background: linear-gradient(135deg, #8ac34a 0%, #5b9a24 100%);
+  background: #527529;
 }
 .tone-7 {
-  background: linear-gradient(135deg, #e8b94f 0%, #c98a1c 100%);
-}
-
-.soft-primary {
-  background: var(--primary-soft);
-}
-.soft-accent {
-  background: var(--accent-soft);
-}
-.soft-warning {
-  background: var(--warning-soft);
+  background: #805c1a;
 }
 
 .avatar-m {
@@ -1082,21 +1121,6 @@ textarea.input {
   width: 72px;
   height: 72px;
   font-size: 28px;
-}
-
-/* Плитка-превью на главной: обложка слева. */
-.tile-row {
-  flex-direction: row;
-}
-
-.tile-row .tile-cover {
-  width: 120px;
-  min-height: 110px;
-  aspect-ratio: auto;
-}
-
-.tile-row .tile-cover .avatar-initials {
-  font-size: 34px;
 }
 
 .lead {

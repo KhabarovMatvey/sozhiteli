@@ -67,13 +67,13 @@ export function useTheme() {
         warnSoft: '#fff5e0',
         warnText: '#8a5a00',
         ok: '#00873f',
-        bad: '#e33b2e',
+        bad: '#b5271c',
         badSoft: '#fdecea',
       };
 }
 
 /** Цвета фона аватаров; номер цвета - avatarTone() из общего пакета. */
-const toneColors = ['#4f7fe6', '#1fae93', '#ea7a3a', '#9a5ae6', '#e35a78', '#3a9cd8', '#72ad35', '#d9a334'];
+const toneColors = ['#345bb0', '#157762', '#9e4b22', '#7047a8', '#a23c56', '#23698f', '#527529', '#805c1a'];
 
 export function Screen({ children }: { children: ReactNode }) {
   const t = useTheme();
@@ -578,7 +578,14 @@ export const styles = StyleSheet.create({
   input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16 },
   multiline: { minHeight: 84, textAlignVertical: 'top' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  choice: { borderWidth: 1, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 14 },
+  choice: {
+    minHeight: 48,
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+  },
   chip: { borderRadius: 8, paddingVertical: 4, paddingHorizontal: 10, alignSelf: 'flex-start' },
   avatar: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   avatarImage: { width: '100%', height: '100%' },

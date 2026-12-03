@@ -89,7 +89,7 @@ export function Header({ design }: { design: 'classic' | 'modern' }) {
           <>
             <span className="spacer" />
             {auth.status === 'anonymous' && (
-              <button type="button" className="btn btn-primary" onClick={() => void auth.signIn()}>
+              <button type="button" className="btn btn-ghost" onClick={() => void auth.signIn()}>
                 Войти
               </button>
             )}

@@ -1,9 +1,9 @@
 import { Redirect } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Avatar, Brand, Button, Chip, Loading, PageTitle, Panel, Screen, T, useTheme } from '@/components/ui';
+import { Avatar, Brand, Button, Loading, PageTitle, Panel, Screen, T, useTheme } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 
 const steps = [
@@ -21,8 +21,11 @@ export default function WelcomeScreen() {
   async function start(href: typeof destination) {
     setDestination(href);
     setSigningIn(true);
-    await auth.signIn();
-    setSigningIn(false);
+    try {
+      await auth.signIn();
+    } finally {
+      setSigningIn(false);
+    }
   }
 
   if (auth.status === 'authenticated') return <Redirect href={destination} />;
@@ -34,25 +37,23 @@ export default function WelcomeScreen() {
         <Brand />
         <View style={styles.hero}>
           <PageTitle
-            title={'Делите аренду.\nСовпадайте в быту.'}
-            description="Найдите соседа, с которым можно заранее обсудить привычки, расходы и правила дома."
+            title="Найдите соседа для совместной аренды"
+            description="Укажите бюджет и сроки переезда. По анкетам вы увидите, какие бытовые привычки совпадают и что стоит обсудить."
           />
           <Button
             primary
-            title={signingIn ? 'Открываем вход…' : 'Посмотреть анкеты →'}
+            title={signingIn ? 'Открываем вход…' : 'Посмотреть анкеты'}
             disabled={signingIn}
             onPress={() => void start('/candidates')}
           />
-          {auth.signInError && <T color={t.bad}>Не удалось войти. {auth.signInError}</T>}
+          {auth.signInError && (
+            <Text accessibilityRole="alert" style={{ color: t.bad }}>
+              Не удалось войти. {auth.signInError}
+            </Text>
+          )}
         </View>
 
-        <View style={styles.exampleHeading}>
-          <T bold size={19}>
-            Знакомьтесь до переезда
-          </T>
-          <Chip tone="good">Пример</Chip>
-        </View>
-        <Panel>
+        <Panel title="Пример анкеты">
           <View style={styles.person}>
             <Avatar id="landing-example" name="Алексей" size={48} />
             <View style={styles.personInfo}>
@@ -72,64 +73,47 @@ export default function WelcomeScreen() {
               в месяц на человека
             </T>
           </View>
-          <View style={styles.chips}>
-            <Chip tone="good">Ищет соседа</Chip>
-            <Chip tone="good">Не курит</Chip>
-            <Chip tone="info">Тихие вечера</Chip>
-          </View>
+          <T>Ищет соседа, не курит, предпочитает тихие вечера.</T>
         </Panel>
 
-        <View style={[styles.section, { backgroundColor: t.greenSoft }]}>
+        <View style={[styles.section, { borderColor: t.line }]}>
           <T bold size={22}>
             На каком вы этапе?
           </T>
-          <Panel>
+          <View>
             <T bold size={17}>
               Ищете квартиру вместе
             </T>
             <T muted>Сравните бюджет, районы и привычки, чтобы снять жильё вдвоём.</T>
-          </Panel>
-          <Panel>
+          </View>
+          <View>
             <T bold size={17}>
               Есть свободное место
             </T>
             <T muted>Опишите квартиру, расходы и правила дома будущему соседу.</T>
-          </Panel>
+          </View>
         </View>
 
-        <View style={styles.steps}>
+        <View style={[styles.section, { borderColor: t.line }]}>
           <T bold size={22}>
             От анкеты до знакомства
           </T>
-          {steps.map(([title, description], index) => (
-            <View key={title} style={styles.step}>
-              <View style={[styles.stepNumber, { backgroundColor: t.greenSoft }]}>
-                <T size={14} bold color={t.accent}>
-                  {index + 1}
-                </T>
-              </View>
-              <View style={styles.personInfo}>
-                <T bold>{title}</T>
-                <T muted size={14}>
-                  {description}
-                </T>
-              </View>
+          {steps.map(([title, description]) => (
+            <View key={title}>
+              <T bold>{title}</T>
+              <T muted>{description}</T>
             </View>
           ))}
         </View>
 
-        <View style={[styles.section, { backgroundColor: t.accent }]}>
-          <T bold size={23} color={t.accentText}>
-            Важные вещи — до заселения.
-          </T>
-          <T color={t.accentText}>Начните с короткой анкеты о том, как вы живёте и кого ищете.</T>
-          <Button title="Создать анкету →" disabled={signingIn} onPress={() => void start('/profile')} />
+        <View style={[styles.section, { borderColor: t.line }]}>
+          <Button title="Создать анкету" disabled={signingIn} onPress={() => void start('/profile')} />
         </View>
       </Screen>
       <View style={[styles.bottom, { backgroundColor: t.surface, borderColor: t.line }]}>
         <Button
           primary
-          title="Найти соседа →"
+          title="Найти соседа"
           disabled={signingIn}
           onPress={() => void start('/candidates')}
         />
@@ -141,19 +125,8 @@ export default function WelcomeScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   hero: { gap: 15, marginTop: 14, marginBottom: 8 },
-  exampleHeading: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
   person: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   personInfo: { flex: 1 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  section: { borderRadius: 20, padding: 16, gap: 12 },
-  steps: { gap: 14, paddingVertical: 4 },
-  step: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
-  stepNumber: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  section: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 16, gap: 12 },
   bottom: { paddingHorizontal: 20, paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth },
 });

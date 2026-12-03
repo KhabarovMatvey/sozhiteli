@@ -78,6 +78,7 @@ function CandidatesScreen() {
   const [draft, setDraft] = useState(emptyCandidateFilters);
   const [filters, setFilters] = useState(emptyCandidateFilters);
   const filterError = candidateFilters(draft).error;
+  const hasFilters = Object.values(filters).some((value) => value.trim());
   const [sort, setSort] = useState<'recent' | 'recommended'>('recent');
   const request = useRef<AbortController>(null);
   const visible = items.filter((card) => !blocks.ids?.has(card.user_id));
@@ -137,7 +138,7 @@ function CandidatesScreen() {
 
   if (problem?.code === 'profile_not_ready') {
     return (
-      <EmptyState icon="📝" title="Сначала заполните анкету">
+      <EmptyState title="Сначала заполните анкету">
         <p className="muted">
           Выдача строится по вашим условиям: городу, бюджету и срокам. Если анкета только что сохранена,
           подождите несколько секунд.
@@ -153,8 +154,6 @@ function CandidatesScreen() {
       </EmptyState>
     );
   }
-  if (problem) return <ErrorMessage problem={problem} />;
-
   const city = profile ? cityName(cities.data, profile.city_id) : undefined;
 
   return (
@@ -291,14 +290,7 @@ function CandidatesScreen() {
             </form>
             {loading && items.length === 0 ? (
               <TilesSkeleton />
-            ) : visible.length === 0 ? (
-              <EmptyState icon="🔎" title="Пока никого">
-                <p className="muted">
-                  Под ваши условия — город, бюджет, сроки и пол соседа — сейчас никто не подходит. Загляните
-                  позже или расширьте бюджет и сроки.
-                </p>
-              </EmptyState>
-            ) : (
+            ) : visible.length > 0 ? (
               <ul className="grid-cards">
                 {visible.map((card) => (
                   <li key={card.user_id}>
@@ -306,14 +298,28 @@ function CandidatesScreen() {
                   </li>
                 ))}
               </ul>
-            )}
-            {next && (
+            ) : !problem && !next ? (
+              <EmptyState title={hasFilters ? 'По этим условиям никого нет' : 'Пока нет подходящих анкет'}>
+                <p className="muted">
+                  {hasFilters
+                    ? 'Измените фильтры или сбросьте их, чтобы увидеть больше анкет.'
+                    : 'Загляните позже или попробуйте расширить бюджет и сроки в своей анкете.'}
+                </p>
+              </EmptyState>
+            ) : null}
+            {problem ? (
+              <ErrorMessage problem={problem}>
+                <button type="button" className="btn" onClick={() => void load(next)}>
+                  Повторить
+                </button>
+              </ErrorMessage>
+            ) : next ? (
               <div className="center mt-24">
                 <button type="button" className="btn" disabled={loading} onClick={() => void load(next)}>
                   {loading ? 'Загружаем…' : 'Показать ещё'}
                 </button>
               </div>
-            )}
+            ) : null}
           </>
         )}
       </section>
