@@ -22,6 +22,11 @@ FROM user_block
 WHERE blocker_id = sqlc.arg(blocker_id)
 ORDER BY created_at DESC, blocked_id;
 
+-- name: ListCandidateExclusions :many
+SELECT b.blocked_id AS user_id, true AS by_viewer FROM user_block b WHERE b.blocker_id = sqlc.arg(viewer_id)
+UNION ALL
+SELECT b.blocker_id, false FROM user_block b WHERE b.blocked_id = sqlc.arg(viewer_id);
+
 -- name: BlockExistsBetween :one
 SELECT EXISTS (SELECT 1
                FROM user_block

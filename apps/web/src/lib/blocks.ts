@@ -1,9 +1,7 @@
 'use client';
 
 /**
- * Список заблокированных текущим пользователем. Matching о блокировках не
- * знает (они принадлежат Interaction), поэтому заблокированных из выдачи и
- * списков запросов убирает клиент.
+ * Список своих блокировок для управления ими и скрытия запросов в интерфейсе.
  */
 import type { Problem } from '@sozhiteli/api-client';
 import { useCallback, useEffect, useState } from 'react';

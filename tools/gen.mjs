@@ -21,7 +21,13 @@ const goTargets = [
   { service: 'profile', config: 'oapi-codegen.internal.yaml', spec: 'profile-internal.v1.yaml' },
   { service: 'matching', config: 'oapi-codegen.public.yaml', spec: 'matching.v1.yaml' },
   { service: 'matching', config: 'oapi-codegen.profile-client.yaml', spec: 'profile-internal.v1.yaml' },
+  {
+    service: 'matching',
+    config: 'oapi-codegen.interaction-client.yaml',
+    spec: 'interaction-internal.v1.yaml',
+  },
   { service: 'interaction', config: 'oapi-codegen.public.yaml', spec: 'interaction.v1.yaml' },
+  { service: 'interaction', config: 'oapi-codegen.internal.yaml', spec: 'interaction-internal.v1.yaml' },
 ];
 
 // Только публичные контракты: клиентские приложения не знают о внутренних API.
@@ -32,7 +38,9 @@ const generatedPaths = [
   'backend/services/profile/internal/internalapi/api.gen.go',
   'backend/services/matching/internal/api/api.gen.go',
   'backend/services/matching/internal/profileclient/client.gen.go',
+  'backend/services/matching/internal/interactionclient/client.gen.go',
   'backend/services/interaction/internal/api/api.gen.go',
+  'backend/services/interaction/internal/internalapi/api.gen.go',
   'backend/services/profile/internal/store',
   'backend/services/matching/internal/store',
   'backend/services/interaction/internal/store',

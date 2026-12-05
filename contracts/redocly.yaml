@@ -10,6 +10,8 @@ apis:
     root: openapi/matching.v1.yaml
   interaction@v1:
     root: openapi/interaction.v1.yaml
+  interaction-internal@v1:
+    root: openapi/interaction-internal.v1.yaml
 
 extends:
   - recommended

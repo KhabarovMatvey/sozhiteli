@@ -20,17 +20,21 @@ import (
 
 // Server implements the public Matching API (StrictServerInterface, generated
 // from contracts/openapi/matching.v1.yaml).
-//
-// Every operation reads ONLY the Matching database (the candidate projection);
-// no operation calls another service.
 type Server struct {
-	queries *store.Queries
-	now     func() time.Time
+	queries    *store.Queries
+	exclusions func(context.Context, uuid.UUID) (CandidateExclusions, error)
+	now        func() time.Time
+}
+
+// CandidateExclusions contains hidden candidates and the caller's own blocks.
+type CandidateExclusions struct {
+	Hidden []uuid.UUID
+	Owned  []uuid.UUID
 }
 
 // NewServer returns the public API implementation.
-func NewServer(queries *store.Queries) *Server {
-	return &Server{queries: queries, now: time.Now}
+func NewServer(queries *store.Queries, exclusions func(context.Context, uuid.UUID) (CandidateExclusions, error)) *Server {
+	return &Server{queries: queries, exclusions: exclusions, now: time.Now}
 }
 
 var _ StrictServerInterface = (*Server)(nil)
@@ -102,6 +106,10 @@ func (s *Server) ListCandidates(ctx context.Context, request ListCandidatesReque
 	if params.Scenario != nil {
 		scenario = pgtype.Text{String: string(*params.Scenario), Valid: true}
 	}
+	excluded, err := s.exclusions(ctx, v.UserID)
+	if err != nil {
+		return nil, err
+	}
 
 	// One row more than the page tells whether another page exists.
 	rows, err := s.queries.ListFeed(ctx, store.ListFeedParams{
@@ -117,6 +125,7 @@ func (s *Server) ListCandidates(ctx context.Context, request ListCandidatesReque
 		ViewerAcceptsRoom:    v.AcceptsRoom,
 		ViewerRequired:       v.RequiredHabits,
 		ViewerHabits:         v.Habits,
+		ExcludedUserIds:      excluded.Hidden,
 		District:             district(request.Params.District),
 		FilterBudgetMin:      minimum,
 		FilterBudgetMax:      maximum,
@@ -164,6 +173,13 @@ func (s *Server) GetCandidate(ctx context.Context, request GetCandidateRequestOb
 	}
 	notFound := problem.NotFound("candidate_not_found", "no such candidate")
 	if request.UserId == viewer.row.UserID {
+		return nil, notFound
+	}
+	excluded, err := s.exclusions(ctx, viewer.row.UserID)
+	if err != nil {
+		return nil, err
+	}
+	if slices.Contains(excluded.Hidden, request.UserId) {
 		return nil, notFound
 	}
 	row, err := s.queries.GetCandidate(ctx, request.UserId)
@@ -218,8 +234,12 @@ func (s *Server) LookupCandidates(ctx context.Context, request LookupCandidatesR
 		return nil, err
 	}
 
+	excluded, err := s.exclusions(ctx, viewer.row.UserID)
+	if err != nil {
+		return nil, err
+	}
 	ids := slices.DeleteFunc(slices.Clone(request.Body.UserIds), func(id uuid.UUID) bool {
-		return id == viewer.row.UserID
+		return id == viewer.row.UserID || slices.Contains(excluded.Hidden, id)
 	})
 	rows, err := s.queries.ListCandidatesByID(ctx, ids)
 	if err != nil {
@@ -244,6 +264,27 @@ func (s *Server) LookupCandidates(ctx context.Context, request LookupCandidatesR
 		items = append(items, card(viewer, candidate, now))
 	}
 	return LookupCandidates200JSONResponse{Items: items}, nil
+}
+
+// ListBlockedNames identifies the caller's own blocks without returning cards.
+func (s *Server) ListBlockedNames(ctx context.Context, _ ListBlockedNamesRequestObject) (ListBlockedNamesResponseObject, error) {
+	userID, err := auth.UserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	excluded, err := s.exclusions(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.queries.ListCandidatesByID(ctx, excluded.Owned)
+	if err != nil {
+		return nil, fmt.Errorf("list blocked names: %w", err)
+	}
+	items := make([]BlockedName, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, BlockedName{UserId: row.UserID, DisplayName: row.DisplayName})
+	}
+	return ListBlockedNames200JSONResponse{Items: items}, nil
 }
 
 func district(filter *string) pgtype.Text {

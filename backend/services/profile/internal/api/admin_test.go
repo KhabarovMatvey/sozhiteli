@@ -47,6 +47,7 @@ func TestAdminAccountWritesCheckAccessBeforeContactingDirectory(t *testing.T) {
 	}{
 		{http.MethodPost, "/v1/admin/users", body},
 		{http.MethodDelete, "/v1/admin/users/" + userID, ""},
+		{http.MethodPut, "/v1/admin/users/" + userID + "/email-verification", `{"email_verification":"optional"}`},
 	} {
 		for _, caller := range []struct {
 			token string
@@ -99,6 +100,32 @@ func TestAdminCreateAccountReturnsSafeContractResponses(t *testing.T) {
 	}
 }
 
+func TestAdminEmailVerificationIsRestrictedToValidPolicies(t *testing.T) {
+	id := uuid.MustParse(userID)
+	directory := &directoryStub{verify: func(target uuid.UUID, policy adminusers.EmailVerificationPolicy) (bool, error) {
+		if target != id || policy != adminusers.EmailVerificationOptional {
+			t.Fatalf("unexpected target or policy: %s %s", target, policy)
+		}
+		return true, nil
+	}}
+	f := withDirectory(t, newFixture(t, nil), directory)
+	path := "/v1/admin/users/" + userID + "/email-verification"
+	for _, tc := range []struct {
+		body   string
+		status int
+	}{
+		{`{"email_verification":"optional"}`, http.StatusNoContent},
+		{`{"email_verification":"invalid"}`, http.StatusBadRequest},
+		{`{}`, http.StatusBadRequest},
+	} {
+		req, rec := f.do(http.MethodPut, path, adminToken(f), tc.body)
+		if rec.Code != tc.status {
+			t.Fatalf("status=%d want=%d body=%s", rec.Code, tc.status, rec.Body.String())
+		}
+		openapitest.AssertResponse(t, f.spec, req, rec)
+	}
+}
+
 func TestAdminValidationRejectsBadPaginationBeforeDatabase(t *testing.T) {
 	f := newFixture(t, nil)
 	token := adminToken(f)
@@ -136,6 +163,7 @@ type directoryStub struct {
 	exists func(uuid.UUID) (bool, error)
 	create func(string, string) (uuid.UUID, error)
 	delete func(uuid.UUID) (bool, error)
+	verify func(uuid.UUID, adminusers.EmailVerificationPolicy) (bool, error)
 }
 
 func (d *directoryStub) List(_ context.Context, first, limit int, search string) (adminusers.Page, error) {
@@ -150,8 +178,12 @@ func (d *directoryStub) Exists(_ context.Context, id uuid.UUID) (bool, error) {
 	return d.exists(id)
 }
 
-func (d *directoryStub) Create(_ context.Context, email, password string) (uuid.UUID, error) {
+func (d *directoryStub) Create(_ context.Context, email, password string, _ adminusers.EmailVerificationPolicy) (uuid.UUID, error) {
 	return d.create(email, password)
+}
+
+func (d *directoryStub) SetEmailVerification(_ context.Context, id uuid.UUID, policy adminusers.EmailVerificationPolicy) (bool, error) {
+	return d.verify(id, policy)
 }
 
 func (d *directoryStub) Delete(_ context.Context, id uuid.UUID) (bool, error) {

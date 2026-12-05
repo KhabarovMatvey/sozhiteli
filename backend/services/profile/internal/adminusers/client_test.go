@@ -35,11 +35,11 @@ func TestListReadsOnlyAllowedEndpointsWithIdenticalFilter(t *testing.T) {
 		case "/admin/realms/sozhiteli/users":
 			listCalls++
 			q := r.URL.Query()
-			if r.Method != http.MethodGet || r.Header.Get("Authorization") != "Bearer directory-token" || q.Get("search") != "alice+test@example.test" || q.Get("first") != "1" || q.Get("max") != "2" || q.Get("briefRepresentation") != "true" {
+			if r.Method != http.MethodGet || r.Header.Get("Authorization") != "Bearer directory-token" || q.Get("search") != "alice+test@example.test" || q.Get("first") != "1" || q.Get("max") != "2" || q.Get("briefRepresentation") != "false" {
 				t.Error("list filter, page or authorization differs")
 			}
 			_, _ = w.Write([]byte(`[
-				{"id":"00000000-0000-0000-0000-000000000001","username":"alice@example.test","email":"alice@example.test","enabled":true,"emailVerified":true,"createdTimestamp":1700000000000,"credentials":[{"secretData":"private-password"}],"attributes":{"private":"hidden"}},
+				{"id":"00000000-0000-0000-0000-000000000001","username":"alice@example.test","email":"alice@example.test","enabled":true,"emailVerified":true,"createdTimestamp":1700000000000,"credentials":[{"secretData":"private-password"}],"attributes":{"private":"hidden","sozhiteliEmailVerification":["optional"]}},
 				{"id":"00000000-0000-0000-0000-000000000002","username":"service-account-reader","serviceAccountClientId":"reader","enabled":true}
 			]`))
 		default:
@@ -61,6 +61,9 @@ func TestListReadsOnlyAllowedEndpointsWithIdenticalFilter(t *testing.T) {
 	}
 	if page.Users[0].CreatedAt == nil || page.Users[0].CreatedAt.UnixMilli() != 1700000000000 || page.Users[0].ServiceAccount || !page.Users[1].ServiceAccount || page.Users[1].CreatedAt != nil {
 		t.Fatalf("account metadata was not mapped correctly: %+v", page.Users)
+	}
+	if page.Users[0].EmailVerification != EmailVerificationOptional || page.Users[1].EmailVerification != EmailVerificationRealm {
+		t.Fatalf("account policies were not mapped correctly: %+v", page.Users)
 	}
 	raw, err := json.Marshal(page)
 	if err != nil || strings.Contains(string(raw), "private") || strings.Contains(string(raw), "credentials") || strings.Contains(string(raw), "hidden") {

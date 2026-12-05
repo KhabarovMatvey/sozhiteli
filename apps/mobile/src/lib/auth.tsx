@@ -159,7 +159,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     if (result.type === 'error') {
-      throw new Error(result.error?.message ?? 'Провайдер входа вернул ошибку.');
+      throw new Error(result.error?.description ?? 'Провайдер входа вернул ошибку.');
     }
     throw new Error(`Вход не завершён (${result.type}).`);
   }, [discovery, request, promptAsync, exchange]);

@@ -22,8 +22,29 @@ var (
 	errNotFound        = errors.New("identity directory entry not found")
 	ErrAccountExists   = errors.New("account already exists")
 	ErrAccountRejected = errors.New("identity directory rejected the new account")
-	ErrServiceAccount  = errors.New("service account cannot be deleted")
+	ErrServiceAccount  = errors.New("operation is unavailable for service accounts")
+	ErrAccountMissing  = errors.New("account does not exist")
 )
+
+const emailVerificationAttribute = "sozhiteliEmailVerification"
+
+type EmailVerificationPolicy string
+
+const (
+	EmailVerificationRealm    EmailVerificationPolicy = "realm"
+	EmailVerificationRequired EmailVerificationPolicy = "required"
+	EmailVerificationOptional EmailVerificationPolicy = "optional"
+)
+
+func verificationPolicy(values []string) EmailVerificationPolicy {
+	if len(values) == 1 {
+		policy := EmailVerificationPolicy(values[0])
+		if policy == EmailVerificationRequired || policy == EmailVerificationOptional {
+			return policy
+		}
+	}
+	return EmailVerificationRealm
+}
 
 // Config contains server-only credentials for a client with user-directory rights.
 type Config struct {
@@ -56,13 +77,14 @@ func (c Config) Validate() error {
 // User is an explicit allowlist of directory fields. Upstream representations
 // are decoded separately so added Keycloak fields cannot escape through this DTO.
 type User struct {
-	ID             uuid.UUID
-	Username       string
-	Email          string
-	Enabled        bool
-	EmailVerified  bool
-	CreatedAt      *time.Time
-	ServiceAccount bool
+	ID                uuid.UUID
+	Username          string
+	Email             string
+	Enabled           bool
+	EmailVerified     bool
+	EmailVerification EmailVerificationPolicy
+	CreatedAt         *time.Time
+	ServiceAccount    bool
 }
 
 // Page is one provider page and its count under the identical search filter.
@@ -118,7 +140,7 @@ func (c *Client) List(ctx context.Context, first, max int, search string) (Page,
 	}
 	filter.Set("first", strconv.Itoa(first))
 	filter.Set("max", strconv.Itoa(max))
-	filter.Set("briefRepresentation", "true")
+	filter.Set("briefRepresentation", "false")
 	var rows []struct {
 		ID                   string `json:"id"`
 		Username             string `json:"username"`
@@ -127,6 +149,9 @@ func (c *Client) List(ctx context.Context, first, max int, search string) (Page,
 		EmailVerified        bool   `json:"emailVerified"`
 		CreatedTimestamp     *int64 `json:"createdTimestamp"`
 		ServiceAccountClient string `json:"serviceAccountClientId"`
+		Attributes           struct {
+			EmailVerification []string `json:"sozhiteliEmailVerification"`
+		} `json:"attributes"`
 	}
 	if err := c.get(ctx, endpoint+"?"+filter.Encode(), token, &rows, 1024*1024); err != nil || len(rows) > max {
 		return Page{}, errUnavailable
@@ -148,7 +173,8 @@ func (c *Client) List(ctx context.Context, first, max int, search string) (Page,
 		users = append(users, User{
 			ID: id, Username: row.Username, Email: row.Email, Enabled: row.Enabled,
 			EmailVerified: row.EmailVerified, CreatedAt: createdAt,
-			ServiceAccount: isServiceAccount(row.ServiceAccountClient, row.Username, row.Email),
+			EmailVerification: verificationPolicy(row.Attributes.EmailVerification),
+			ServiceAccount:    isServiceAccount(row.ServiceAccountClient, row.Username, row.Email),
 		})
 	}
 	return Page{Users: users, Total: total}, nil
@@ -181,7 +207,7 @@ func (c *Client) Exists(ctx context.Context, id uuid.UUID) (bool, error) {
 
 // Create provisions an enabled user with the realm's default roles and a
 // temporary password. The response is limited to the created user's ID.
-func (c *Client) Create(ctx context.Context, email, password string) (uuid.UUID, error) {
+func (c *Client) Create(ctx context.Context, email, password string, policy EmailVerificationPolicy) (uuid.UUID, error) {
 	if c == nil {
 		return uuid.Nil, errUnavailable
 	}
@@ -197,15 +223,21 @@ func (c *Client) Create(ctx context.Context, email, password string) (uuid.UUID,
 		Value     string `json:"value"`
 		Temporary bool   `json:"temporary"`
 	}
+	var attributes map[string][]string
+	if policy != EmailVerificationRealm {
+		attributes = map[string][]string{emailVerificationAttribute: {string(policy)}}
+	}
 	body, err := json.Marshal(struct {
-		Username      string       `json:"username"`
-		Email         string       `json:"email"`
-		Enabled       bool         `json:"enabled"`
-		EmailVerified bool         `json:"emailVerified"`
-		Credentials   []credential `json:"credentials"`
+		Username      string              `json:"username"`
+		Email         string              `json:"email"`
+		Enabled       bool                `json:"enabled"`
+		EmailVerified bool                `json:"emailVerified"`
+		Credentials   []credential        `json:"credentials"`
+		Attributes    map[string][]string `json:"attributes,omitempty"`
 	}{
 		Username: email, Email: email, Enabled: true,
 		Credentials: []credential{{Type: "password", Value: password, Temporary: true}},
+		Attributes:  attributes,
 	})
 	if err != nil {
 		return uuid.Nil, errUnavailable
@@ -239,6 +271,78 @@ func (c *Client) Create(ctx context.Context, email, password string) (uuid.UUID,
 		return uuid.Nil, ErrAccountRejected
 	default:
 		return uuid.Nil, errUnavailable
+	}
+}
+
+// SetEmailVerification changes only the admin-managed verification policy.
+func (c *Client) SetEmailVerification(ctx context.Context, id uuid.UUID, policy EmailVerificationPolicy) (bool, error) {
+	if c == nil {
+		return false, errUnavailable
+	}
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	token, err := c.token(ctx)
+	if err != nil {
+		return false, errUnavailable
+	}
+
+	endpoint := c.adminBase() + "/users/" + id.String()
+	type editableProfile struct {
+		Username   string              `json:"username"`
+		Email      string              `json:"email"`
+		FirstName  *string             `json:"firstName,omitempty"`
+		LastName   *string             `json:"lastName,omitempty"`
+		Attributes map[string][]string `json:"attributes"`
+	}
+	var user struct {
+		editableProfile
+		ID                   string `json:"id"`
+		ServiceAccountClient string `json:"serviceAccountClientId"`
+	}
+	err = c.get(ctx, endpoint, token, &user, 64*1024)
+	switch {
+	case errors.Is(err, errNotFound):
+		return false, ErrAccountMissing
+	case err != nil || user.ID != id.String() || user.Username == "":
+		return false, errUnavailable
+	case isServiceAccount(user.ServiceAccountClient, user.Username, user.Email):
+		return false, ErrServiceAccount
+	}
+	if verificationPolicy(user.Attributes[emailVerificationAttribute]) == policy {
+		return false, nil
+	}
+	if user.Attributes == nil {
+		user.Attributes = make(map[string][]string)
+	}
+	if policy == EmailVerificationRealm {
+		delete(user.Attributes, emailVerificationAttribute)
+	} else {
+		user.Attributes[emailVerificationAttribute] = []string{string(policy)}
+	}
+	// Keycloak validates the full user profile when attributes are supplied.
+	// Keep the identity fields and other attributes from the current profile.
+	body, err := json.Marshal(user.editableProfile)
+	if err != nil {
+		return false, errUnavailable
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, endpoint, bytes.NewReader(body))
+	if err != nil {
+		return false, errUnavailable
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	response, err := c.http.Do(req)
+	if err != nil {
+		return false, errUnavailable
+	}
+	defer func() { _ = response.Body.Close() }()
+	switch response.StatusCode {
+	case http.StatusNoContent:
+		return true, nil
+	case http.StatusNotFound:
+		return false, ErrAccountMissing
+	default:
+		return false, errUnavailable
 	}
 }
 

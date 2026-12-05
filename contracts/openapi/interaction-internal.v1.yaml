@@ -1,0 +1,64 @@
+openapi: 3.0.3
+info:
+  title: Sozhiteli Interaction Internal API
+  version: 1.0.0
+  description: Проверка видимости кандидатов сервисом Matching во внутренней сети.
+servers:
+  - url: http://interaction:9080
+    description: Внутренняя сеть Compose
+security:
+  - serviceAuth: []
+tags:
+  - name: visibility
+    description: Исключения из каталога
+paths:
+  /internal/v1/candidate-exclusions:
+    get:
+      operationId: listCandidateExclusions
+      tags: [visibility]
+      summary: Получить идентификаторы, скрытые для пользователя
+      description: |
+        Отдельно возвращает блокировки, созданные самим пользователем.
+        Matching использует их, чтобы показать имена для снятия блокировки.
+        Ответ доступен только клиенту matching-service.
+      parameters:
+        - name: viewer_id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Идентификаторы, исключаемые из выдачи
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user_ids, blocked_by_viewer]
+                properties:
+                  user_ids:
+                    type: array
+                    items:
+                      type: string
+                      format: uuid
+                  blocked_by_viewer:
+                    type: array
+                    items:
+                      type: string
+                      format: uuid
+        '400':
+          description: Некорректный идентификатор
+        '401':
+          description: Некорректный или отсутствующий сервисный токен
+        '403':
+          description: Токен выдан другому клиенту
+        default:
+          description: Ошибка внутреннего сервиса
+components:
+  securitySchemes:
+    serviceAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token клиента matching-service с audience sozhiteli-internal

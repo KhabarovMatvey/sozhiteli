@@ -4,9 +4,9 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
-import { getUserManager } from '@/lib/auth';
+import { getUserManager, VERIFY_EMAIL_ACTION } from '@/lib/auth';
 
-/** Точка возврата от OIDC-провайдера: обменивает код на токены и уходит на главную. */
+/** Точка возврата от OIDC-провайдера. */
 export default function AuthCallbackPage() {
   const router = useRouter();
   const [failed, setFailed] = useState(false);
@@ -20,7 +20,7 @@ export default function AuthCallbackPage() {
     getUserManager()
       .signinRedirectCallback()
       .then(
-        () => router.replace('/'),
+        (user) => router.replace(user.state === VERIFY_EMAIL_ACTION ? '/settings' : '/'),
         () => setFailed(true),
       );
   }, [router]);

@@ -96,7 +96,8 @@ services:
     networks: [data]
 
   keycloak:
-    image: quay.io/keycloak/keycloak:26.8.1
+    build: ../compose/keycloak/email-code
+    image: sozhiteli/keycloak:26.8.1
     restart: unless-stopped
     command: ["start", "--import-realm"]
     environment:
@@ -196,6 +197,7 @@ services:
       <<: *service-env
       DATABASE_URL: postgres://matching_app:${MATCHING_APP_PASSWORD}@postgres:5432/matching_db?sslmode=disable
       PROFILE_INTERNAL_URL: http://profile:9080
+      INTERACTION_INTERNAL_URL: http://interaction:9080
       OIDC_TOKEN_URL: http://keycloak:8080/id/realms/sozhiteli/protocol/openid-connect/token
       SERVICE_CLIENT_ID: matching-service
       SERVICE_CLIENT_SECRET: ${MATCHING_CLIENT_SECRET}
@@ -273,6 +275,8 @@ services:
         NEXT_PUBLIC_OIDC_CLIENT_ID: sozhiteli-web
     image: sozhiteli/web:prod
     restart: unless-stopped
+    environment:
+      EMAIL_VERIFICATION_AVAILABLE: ${EMAIL_VERIFICATION_AVAILABLE:-false}
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]

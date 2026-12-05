@@ -13,8 +13,8 @@
 //       Адрес сайта попадает в сборку web, поэтому домен обязателен.
 //
 //   node deploy/production/pack.mjs --images --app-only --domain sozhiteli.ru
-//       только образы самого приложения (около 100 МБ вместо 530): PostgreSQL,
-//       Keycloak, nginx и Caddy сервер скачает сам.
+//       только образы приложения и Keycloak: PostgreSQL, nginx и Caddy
+//       сервер скачает сам.
 //
 // В архив попадает только то, что нужно для запуска: без node_modules,
 // исходных материалов исследования (research/), локальных .env и документации.
@@ -41,6 +41,7 @@ const include = [
   'deploy/compose/postgres',
   'deploy/compose/edge',
   'deploy/compose/keycloak/themes',
+  'deploy/compose/keycloak/email-code',
   'deploy/production',
 ];
 const exclude = [
@@ -99,7 +100,7 @@ if (args.includes('--images')) {
   const compose = ['compose', '--env-file', path.join(here, '.env.example'), '-f', path.join(here, 'compose.yaml')];
   run('docker', [...compose, 'build'], { env });
   const appOnly = args.includes('--app-only');
-  if (!appOnly) run('docker', [...compose, 'pull', 'caddy', 'postgres', 'keycloak', 'edge'], { env });
+  if (!appOnly) run('docker', [...compose, 'pull', 'caddy', 'postgres', 'edge'], { env });
 
   const images = spawnSync('docker', [...compose, 'config', '--images'], { cwd: root, env, encoding: 'utf8' })
     .stdout.split(/\r?\n/)

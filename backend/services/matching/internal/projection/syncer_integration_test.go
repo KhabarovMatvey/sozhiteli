@@ -31,12 +31,16 @@ type fakeProfile struct {
 	pages  map[string]profileclient.ProfileChangePage
 	status int
 	calls  int
+	polled chan struct{}
 }
 
 func (f *fakeProfile) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++
+	if f.polled != nil && f.calls == 2 {
+		close(f.polled)
+	}
 
 	if f.status != 0 {
 		w.WriteHeader(f.status)
@@ -295,6 +299,8 @@ func TestSyncStopsOnContractViolation(t *testing.T) {
 func TestRunStopsWhenContextIsCancelled(t *testing.T) {
 	f := newFixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	f.fake.polled = make(chan struct{})
 
 	done := make(chan struct{})
 	go func() {
@@ -302,18 +308,16 @@ func TestRunStopsWhenContextIsCancelled(t *testing.T) {
 		close(done)
 	}()
 
-	time.Sleep(60 * time.Millisecond) // let it poll a few times
+	select {
+	case <-f.fake.polled:
+	case <-time.After(5 * time.Second):
+		t.Error("Run did not poll repeatedly")
+	}
 	cancel()
 
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("Run did not stop after cancellation")
-	}
-	f.fake.mu.Lock()
-	calls := f.fake.calls
-	f.fake.mu.Unlock()
-	if calls < 2 {
-		t.Errorf("Run polled %d times, expected repeated polling", calls)
 	}
 }

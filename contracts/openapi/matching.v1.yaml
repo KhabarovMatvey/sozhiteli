@@ -95,6 +95,30 @@ paths:
                 $ref: '#/components/schemas/Problem'
         default:
           $ref: '#/components/responses/Error'
+  /v1/blocks/names:
+    get:
+      tags: [candidates]
+      operationId: listBlockedNames
+      summary: Имена людей, заблокированных текущим пользователем
+      description: Для управления своим списком блокировок. Возвращает только идентификатор и имя, если анкета существует.
+      x-implementation-status: implemented
+      responses:
+        '200':
+          description: Имена для списка блокировок
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BlockedName'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/candidates:
     get:
       tags: [candidates]
@@ -109,6 +133,7 @@ paths:
         выдачу не попадает. По умолчанию первыми идут свежие анкеты. Рекомендации
         сортируют тех же кандидатов по разнице числа совпадений и различий
         в сопоставимых ответах, при равенстве — по свежести анкеты.
+        Блокировка любой стороны исключает кандидата до пагинации.
       x-implementation-status: implemented
       parameters:
         - $ref: '#/components/parameters/Cursor'
@@ -303,6 +328,15 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
   schemas:
+    BlockedName:
+      type: object
+      required: [user_id, display_name]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        display_name:
+          type: string
     AdminDatabase:
       type: object
       required: [service, database, size_bytes, tables]

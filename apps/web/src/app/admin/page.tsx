@@ -23,6 +23,7 @@ type Database =
   ProfileSchemas['AdminDatabase'] | MatchingSchemas['AdminDatabase'] | InteractionSchemas['AdminDatabase'];
 type Rows = ProfileSchemas['AdminTableRows'];
 type Users = ProfileSchemas['AdminUserList'];
+type EmailVerificationPolicy = ProfileSchemas['EmailVerificationPolicy'];
 type Profile = ProfileSchemas['Profile'];
 type Profiles = ProfileSchemas['AdminProfileList'];
 type Service = 'profile' | 'matching' | 'interaction';
@@ -37,6 +38,20 @@ const services: { key: Service; title: string; description: string }[] = [
   { key: 'matching', title: 'Matching', description: 'Кандидаты, просмотры и синхронизация' },
   { key: 'interaction', title: 'Interaction', description: 'Запросы на обмен и сведения о контактах' },
 ];
+
+const emailVerificationLabels: Record<EmailVerificationPolicy, string> = {
+  realm: 'Как на сайте',
+  required: 'Обязательное',
+  optional: 'Необязательное',
+};
+
+function EmailVerificationOptions() {
+  return Object.entries(emailVerificationLabels).map(([value, label]) => (
+    <option value={value} key={value}>
+      {label}
+    </option>
+  ));
+}
 
 function useAdminQuery<T>(key: string, load: () => Promise<QueryResult<T>>): QueryState<T> {
   const [result, setResult] = useState<{
@@ -365,7 +380,11 @@ function CreateAccountForm({
     setProblem(null);
     try {
       const { data, error } = await api.profile.POST('/v1/admin/users', {
-        body: { email, password: String(form.get('password')) },
+        body: {
+          email,
+          password: String(form.get('password')),
+          email_verification: form.get('email_verification') as EmailVerificationPolicy,
+        },
       });
       if (data) onCreated(email);
       else setProblem(error ?? networkProblem);
@@ -399,6 +418,12 @@ function CreateAccountForm({
           От 8 символов. Пользователь сменит пароль при первом входе.
         </span>
       </label>
+      <label className="admin-search-field">
+        <span>Подтверждение почты</span>
+        <select name="email_verification" defaultValue="realm" disabled={busy}>
+          <EmailVerificationOptions />
+        </select>
+      </label>
       {problem && <ErrorMessage problem={problem} />}
       <div className="admin-row-actions">
         <button type="submit" className="btn btn-primary" disabled={busy}>
@@ -409,6 +434,43 @@ function CreateAccountForm({
         </button>
       </div>
     </form>
+  );
+}
+
+function UserEmailVerification({ user, onSaved }: { user: Users['items'][number]; onSaved: () => void }) {
+  const api = useApi();
+  const [pending, setPending] = useState<EmailVerificationPolicy | null>(null);
+  const [problem, setProblem] = useState<Problem | null>(null);
+
+  async function save(policy: EmailVerificationPolicy) {
+    setPending(policy);
+    setProblem(null);
+    try {
+      const { error, response } = await api.profile.PUT('/v1/admin/users/{user_id}/email-verification', {
+        params: { path: { user_id: user.id } },
+        body: { email_verification: policy },
+      });
+      if (response.ok) onSaved();
+      else setProblem(error ?? networkProblem);
+    } catch {
+      setProblem(networkProblem);
+    } finally {
+      setPending(null);
+    }
+  }
+
+  return (
+    <>
+      <select
+        aria-label={`Подтверждение почты для ${user.username}`}
+        value={pending ?? user.email_verification ?? 'realm'}
+        disabled={pending !== null}
+        onChange={(event) => void save(event.target.value as EmailVerificationPolicy)}
+      >
+        <EmailVerificationOptions />
+      </select>
+      {problem && <ErrorMessage problem={problem} />}
+    </>
   );
 }
 
@@ -531,6 +593,7 @@ function UsersPanel({
                     <th>Доступ</th>
                     <th>Анкета</th>
                     <th>Почта подтверждена</th>
+                    <th>Подтверждение при входе</th>
                     <th>Регистрация</th>
                     <th>ID</th>
                     <th>Действие</th>
@@ -559,6 +622,19 @@ function UsersPanel({
                         )}
                       </td>
                       <td>{user.email_verified ? 'Да' : 'Нет'}</td>
+                      <td>
+                        {user.service_account ? (
+                          '—'
+                        ) : (
+                          <UserEmailVerification
+                            user={user}
+                            onSaved={() => {
+                              setNotice('Настройка подтверждения почты сохранена.');
+                              onChanged();
+                            }}
+                          />
+                        )}
+                      </td>
                       <td>{date(user.created_at)}</td>
                       <td>
                         <code>{user.id}</code>

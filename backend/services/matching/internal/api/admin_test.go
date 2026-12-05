@@ -16,7 +16,7 @@ import (
 // Nil database dependencies make it impossible to accidentally pass these
 // tests if an endpoint touches data before it authenticates and checks roles.
 func TestAdminOperationsRejectBeforeDatabase(t *testing.T) {
-	server := api.NewServer(nil)
+	server := api.NewServer(nil, nil)
 	cases := []struct {
 		name      string
 		principal *auth.Principal

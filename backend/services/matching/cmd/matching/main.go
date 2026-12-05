@@ -4,16 +4,19 @@ package main
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"os"
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/clientcredentials"
 
 	"sozhiteli.internal/matching/internal/api"
 	"sozhiteli.internal/matching/internal/config"
+	"sozhiteli.internal/matching/internal/interactionclient"
 	"sozhiteli.internal/matching/internal/profileclient"
 	"sozhiteli.internal/matching/internal/projection"
 	"sozhiteli.internal/matching/internal/store"
@@ -24,6 +27,7 @@ import (
 	"sozhiteli.internal/platform/httpserver"
 	"sozhiteli.internal/platform/logging"
 	"sozhiteli.internal/platform/postgres"
+	"sozhiteli.internal/platform/problem"
 )
 
 const (
@@ -54,9 +58,16 @@ func serve(ctx context.Context) error {
 	}
 	defer pool.Close()
 
+	serviceClient := serviceHTTPClient(cfg)
 	profileClient, err := profileclient.NewClientWithResponses(
 		cfg.ProfileInternalURL,
-		profileclient.WithHTTPClient(serviceHTTPClient(cfg)),
+		profileclient.WithHTTPClient(serviceClient),
+	)
+	if err != nil {
+		return err
+	}
+	interaction, err := interactionclient.NewClientWithResponses(
+		cfg.InteractionInternalURL, interactionclient.WithHTTPClient(serviceClient),
 	)
 	if err != nil {
 		return err
@@ -71,7 +82,7 @@ func serve(ctx context.Context) error {
 		JWKSURL:  cfg.OIDCJWKSURL,
 		Audience: cfg.OIDCAudience,
 	})
-	publicAPI, err := api.NewHandler(logger, verifier, api.NewServer(store.New(pool)))
+	publicAPI, err := api.NewHandler(logger, verifier, api.NewServer(store.New(pool), candidateExclusions(interaction, logger)))
 	if err != nil {
 		return err
 	}
@@ -91,6 +102,19 @@ func serve(ctx context.Context) error {
 	return httpserver.Run(ctx, logger, cfg.ShutdownTimeout,
 		httpserver.New(cfg.HTTPAddr, httpserver.NewMux(logger, publicAPI, limits, checks)),
 	)
+}
+
+func candidateExclusions(client *interactionclient.ClientWithResponses, logger *slog.Logger) func(context.Context, uuid.UUID) (api.CandidateExclusions, error) {
+	return func(ctx context.Context, viewer uuid.UUID) (api.CandidateExclusions, error) {
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		result, err := client.ListCandidateExclusionsWithResponse(ctx, &interactionclient.ListCandidateExclusionsParams{ViewerId: viewer})
+		if err != nil || result.JSON200 == nil || result.JSON200.UserIds == nil || result.JSON200.BlockedByViewer == nil {
+			logger.WarnContext(ctx, "candidate exclusions unavailable")
+			return api.CandidateExclusions{}, problem.Unavailable(2 * time.Second)
+		}
+		return api.CandidateExclusions{Hidden: result.JSON200.UserIds, Owned: result.JSON200.BlockedByViewer}, nil
+	}
 }
 
 // serviceHTTPClient returns an HTTP client that authenticates this service

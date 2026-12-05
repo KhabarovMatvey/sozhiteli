@@ -242,6 +242,37 @@ func (q *Queries) ListBlocks(ctx context.Context, blockerID uuid.UUID) ([]ListBl
 	return items, nil
 }
 
+const listCandidateExclusions = `-- name: ListCandidateExclusions :many
+SELECT b.blocked_id AS user_id, true AS by_viewer FROM user_block b WHERE b.blocker_id = $1
+UNION ALL
+SELECT b.blocker_id, false FROM user_block b WHERE b.blocked_id = $1
+`
+
+type ListCandidateExclusionsRow struct {
+	UserID   uuid.UUID
+	ByViewer bool
+}
+
+func (q *Queries) ListCandidateExclusions(ctx context.Context, viewerID uuid.UUID) ([]ListCandidateExclusionsRow, error) {
+	rows, err := q.db.Query(ctx, listCandidateExclusions, viewerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCandidateExclusionsRow{}
+	for rows.Next() {
+		var i ListCandidateExclusionsRow
+		if err := rows.Scan(&i.UserID, &i.ByViewer); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const reportExists = `-- name: ReportExists :one
 SELECT EXISTS (SELECT 1 FROM report WHERE id = $1) AS found
 `

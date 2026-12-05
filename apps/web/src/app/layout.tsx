@@ -25,7 +25,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   return (
     <html lang="ru" className={manrope.variable}>
       <body>
-        <AuthProvider>
+        <AuthProvider emailVerificationAvailable={process.env.EMAIL_VERIFICATION_AVAILABLE !== 'false'}>
           <Header />
           {children}
         </AuthProvider>

@@ -5,7 +5,62 @@ import { useEffect, useState } from 'react';
 
 import { RequireAuth } from '@/components/require-auth';
 import { useApi } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 import { disableWebPush, enableWebPush, supportsWebPush, webPushEnabled } from '@/lib/web-push';
+
+function AccountSettings() {
+  const { email, emailVerified, emailVerificationAvailable, verifyEmail } = useAuth();
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const verified = emailVerified === true;
+
+  async function confirmEmail() {
+    setPending(true);
+    setFailed(false);
+    try {
+      await verifyEmail();
+    } catch {
+      setPending(false);
+      setFailed(true);
+    }
+  }
+
+  return (
+    <section className="panel stack" aria-labelledby="account-settings-title">
+      <div className="row">
+        <h2 id="account-settings-title">Аккаунт</h2>
+        <span className={`chip ${verified ? 'chip-good' : 'chip-mid'}`} role="status">
+          {verified
+            ? 'Почта подтверждена'
+            : emailVerified === false
+              ? 'Почта не подтверждена'
+              : 'Статус почты недоступен'}
+        </span>
+      </div>
+      {email && <p className="muted account-email">{email}</p>}
+      {!verified && emailVerificationAvailable && (
+        <div>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={pending}
+            onClick={() => void confirmEmail()}
+          >
+            {pending ? 'Открываем подтверждение…' : 'Подтвердить почту'}
+          </button>
+        </div>
+      )}
+      {!verified && !emailVerificationAvailable && (
+        <p className="muted">Отправка писем для подтверждения пока недоступна.</p>
+      )}
+      {failed && (
+        <p className="alert" role="alert">
+          Не удалось открыть подтверждение почты. Попробуйте ещё раз.
+        </p>
+      )}
+    </section>
+  );
+}
 
 function PushSettings() {
   const api = useApi();
@@ -86,6 +141,7 @@ export default function Settings() {
         <div className="page-head">
           <h1>Настройки</h1>
         </div>
+        <AccountSettings />
         <PushSettings />
         <div className="row mt-16">
           <Link className="btn" href="/contact">

@@ -31,7 +31,8 @@ const AdminRole = "sozhiteli-admin"
 type AdminUserDirectory interface {
 	List(context.Context, int, int, string) (adminusers.Page, error)
 	Exists(context.Context, uuid.UUID) (bool, error)
-	Create(context.Context, string, string) (uuid.UUID, error)
+	Create(context.Context, string, string, adminusers.EmailVerificationPolicy) (uuid.UUID, error)
+	SetEmailVerification(context.Context, uuid.UUID, adminusers.EmailVerificationPolicy) (bool, error)
 	Delete(context.Context, uuid.UUID) (bool, error)
 }
 
@@ -248,9 +249,13 @@ func (s *Server) ListAdminUsers(ctx context.Context, request ListAdminUsersReque
 	}
 	items := make([]AdminUser, 0, len(page.Users))
 	for _, user := range page.Users {
+		policy := EmailVerificationPolicy(user.EmailVerification)
+		if policy == "" {
+			policy = EmailVerificationPolicy(adminusers.EmailVerificationRealm)
+		}
 		items = append(items, AdminUser{
 			Id: user.ID, Username: user.Username, Email: user.Email, Enabled: user.Enabled,
-			EmailVerified: user.EmailVerified, CreatedAt: user.CreatedAt, ServiceAccount: user.ServiceAccount,
+			EmailVerified: user.EmailVerified, EmailVerification: &policy, CreatedAt: user.CreatedAt, ServiceAccount: user.ServiceAccount,
 			HasProfile: withProfile[user.ID],
 		})
 	}

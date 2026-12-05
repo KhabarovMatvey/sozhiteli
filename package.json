@@ -28,6 +28,7 @@
     "app:up": "docker compose -f deploy/compose/compose.yaml --profile app up -d --build --wait",
     "infra:logs": "docker compose -f deploy/compose/compose.yaml logs -f",
     "infra:smoke": "node tools/smoke.mjs",
+    "product:smoke": "node tools/product-smoke.mjs",
     "admin:setup": "node tools/admin-setup.mjs",
     "admin:smoke": "node tools/admin-smoke.mjs",
     "metrics": "node tools/metrics.mjs",

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/google/uuid"
 
 	"sozhiteli.internal/matching/internal/api"
 	"sozhiteli.internal/matching/internal/store"
@@ -38,7 +39,9 @@ func newFixture(t *testing.T, queries *store.Queries) fixture {
 
 	issuer := authtest.NewIssuer(t)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	handler, err := api.NewHandler(logger, auth.NewVerifier(issuer.Config(audience)), api.NewServer(queries))
+	handler, err := api.NewHandler(logger, auth.NewVerifier(issuer.Config(audience)), api.NewServer(queries, func(context.Context, uuid.UUID) (api.CandidateExclusions, error) {
+		return api.CandidateExclusions{}, nil
+	}))
 	if err != nil {
 		t.Fatalf("NewHandler: %v", err)
 	}

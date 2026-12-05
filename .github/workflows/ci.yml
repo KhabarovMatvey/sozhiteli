@@ -91,6 +91,8 @@ jobs:
         run: npm run app:up
       - name: Сквозная инфраструктурная проверка
         run: npm run infra:smoke
+      - name: Знакомство двух пользователей через API
+        run: npm run product:smoke
       - name: Логи при ошибке
         if: failure()
         run: docker compose -f deploy/compose/compose.yaml --profile app logs --no-color --tail 200

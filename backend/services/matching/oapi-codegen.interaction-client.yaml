@@ -1,0 +1,5 @@
+package: interactionclient
+output: internal/interactionclient/client.gen.go
+generate:
+  client: true
+  models: true

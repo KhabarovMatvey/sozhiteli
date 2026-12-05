@@ -286,6 +286,50 @@ paths:
           $ref: '#/components/responses/Error'
         default:
           $ref: '#/components/responses/Error'
+  /v1/admin/users/{user_id}/email-verification:
+    put:
+      tags: [admin]
+      operationId: setAdminUserEmailVerification
+      summary: Настроить подтверждение почты для аккаунта
+      description: Только роль sozhiteli-admin. Меняет обязательность подтверждения при входе. Статус подтверждения адреса сохраняется.
+      x-implementation-status: implemented
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email_verification]
+              properties:
+                email_verification:
+                  $ref: '#/components/schemas/EmailVerificationPolicy'
+      responses:
+        '204':
+          description: Настройка сохранена
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Аккаунт не найден
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/admin/database:
     get:
       tags: [admin]
@@ -834,6 +878,12 @@ components:
           maxLength: 256
           writeOnly: true
           description: Временный пароль для первого входа
+        email_verification:
+          $ref: '#/components/schemas/EmailVerificationPolicy'
+    EmailVerificationPolicy:
+      type: string
+      enum: [realm, required, optional]
+      description: Политика по умолчанию в Keycloak, обязательное или необязательное подтверждение почты.
     AdminUser:
       type: object
       additionalProperties: false
@@ -850,6 +900,8 @@ components:
           type: boolean
         email_verified:
           type: boolean
+        email_verification:
+          $ref: '#/components/schemas/EmailVerificationPolicy'
         created_at:
           type: string
           format: date-time

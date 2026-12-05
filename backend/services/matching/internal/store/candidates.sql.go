@@ -141,22 +141,23 @@ WHERE c.search_status = 'searching'
                   WHERE c.habits ? q.code
                     AND $2::jsonb ? q.code
                     AND c.habits ->> q.code <> $2::jsonb ->> q.code)
-  AND ($14::text IS NULL OR strpos(lower(c.districts), lower($14::text)) > 0)
-  AND ($15::integer IS NULL
-       OR $15::integer <= LEAST(c.budget_max_rub, $5::integer))
+  AND NOT (c.user_id = ANY(COALESCE($14::uuid[], '{}'::uuid[])))
+  AND ($15::text IS NULL OR strpos(lower(c.districts), lower($15::text)) > 0)
   AND ($16::integer IS NULL
-       OR $16::integer >= GREATEST(c.budget_min_rub, $6::integer))
-  AND ($17::date IS NULL
-       OR $17::date BETWEEN GREATEST(c.move_in_from, $8::date)
+       OR $16::integer <= LEAST(c.budget_max_rub, $5::integer))
+  AND ($17::integer IS NULL
+       OR $17::integer >= GREATEST(c.budget_min_rub, $6::integer))
+  AND ($18::date IS NULL
+       OR $18::date BETWEEN GREATEST(c.move_in_from, $8::date)
                                             AND LEAST(c.move_in_to, $7::date))
-  AND ($18::text IS NULL OR c.scenario = $18::text)
+  AND ($19::text IS NULL OR c.scenario = $19::text)
   AND (c.profile_updated_at, c.user_id) <
-      (CASE WHEN $1::boolean THEN 'infinity'::timestamptz ELSE $19::timestamptz END,
-       $20::uuid)
+      (CASE WHEN $1::boolean THEN 'infinity'::timestamptz ELSE $20::timestamptz END,
+       $21::uuid)
   AND (ranking.score, c.profile_updated_at, c.user_id) <
-      ($21::integer, $19::timestamptz, $20::uuid)
+      ($22::integer, $20::timestamptz, $21::uuid)
 ORDER BY ranking.score DESC, c.profile_updated_at DESC, c.user_id DESC
-LIMIT $22
+LIMIT $23
 `
 
 type ListFeedParams struct {
@@ -173,6 +174,7 @@ type ListFeedParams struct {
 	ViewerScenario       string
 	ViewerAcceptsRoom    bool
 	ViewerRequired       []string
+	ExcludedUserIds      []uuid.UUID
 	District             pgtype.Text
 	FilterBudgetMin      pgtype.Int4
 	FilterBudgetMax      pgtype.Int4
@@ -206,6 +208,7 @@ func (q *Queries) ListFeed(ctx context.Context, arg ListFeedParams) ([]ListFeedR
 		arg.ViewerScenario,
 		arg.ViewerAcceptsRoom,
 		arg.ViewerRequired,
+		arg.ExcludedUserIds,
 		arg.District,
 		arg.FilterBudgetMin,
 		arg.FilterBudgetMax,

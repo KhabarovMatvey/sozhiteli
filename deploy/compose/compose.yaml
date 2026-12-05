@@ -9,7 +9,7 @@
 #   data     - внутренняя (internal: true), без выхода наружу. В ней PostgreSQL и
 #              только те компоненты, которым нужна база. Edge-прокси в неё НЕ входит.
 #   backend  - сервисы, Keycloak и edge-прокси.
-# Наружу (и только на 127.0.0.1) опубликованы два порта: 8080 (edge) и 8081 (Keycloak).
+# Edge (8080), Keycloak (8081) и Mailpit (8025) доступны на 127.0.0.1.
 # Порт PostgreSQL не публикуется; для отладки есть compose.dbport.yaml.
 
 name: sozhiteli
@@ -66,7 +66,8 @@ services:
     networks: [data]
 
   keycloak:
-    image: quay.io/keycloak/keycloak:26.8.1
+    build: ./keycloak/email-code
+    image: sozhiteli/keycloak:26.8.1
     restart: unless-stopped
     # start-dev - режим разработки (HTTP, без кластера). Для промышленной среды
     # нужен `start` за TLS-прокси, см. deploy/production.
@@ -109,7 +110,16 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      mailpit:
+        condition: service_healthy
     networks: [data, backend]
+
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025"
+    networks: [backend]
 
   profile-migrate:
     <<: *migrate-defaults
@@ -163,6 +173,7 @@ services:
       <<: *service-env
       DATABASE_URL: postgres://matching_app:${MATCHING_APP_PASSWORD:?}@postgres:5432/matching_db?sslmode=disable
       PROFILE_INTERNAL_URL: http://profile:9080
+      INTERACTION_INTERNAL_URL: http://interaction:9080
       OIDC_TOKEN_URL: http://keycloak:8080/realms/sozhiteli/protocol/openid-connect/token
       SERVICE_CLIENT_ID: matching-service
       SERVICE_CLIENT_SECRET: ${MATCHING_CLIENT_SECRET:?}

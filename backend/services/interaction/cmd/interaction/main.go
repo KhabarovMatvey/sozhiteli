@@ -8,6 +8,7 @@ import (
 
 	"sozhiteli.internal/interaction/internal/api"
 	"sozhiteli.internal/interaction/internal/config"
+	"sozhiteli.internal/interaction/internal/internalapi"
 	"sozhiteli.internal/interaction/internal/push"
 	"sozhiteli.internal/interaction/internal/store"
 	"sozhiteli.internal/interaction/migrations"
@@ -48,12 +49,18 @@ func serve(ctx context.Context) error {
 		JWKSURL:  cfg.OIDCJWKSURL,
 		Audience: cfg.OIDCAudience,
 	})
-	worker, err := push.New(ctx, store.New(pool), logger, cfg.PushSubscriber, cfg.ExpoPushAccessToken)
+	serviceVerifier := auth.NewVerifier(auth.Config{Issuer: cfg.OIDCIssuer, JWKSURL: cfg.OIDCJWKSURL, Audience: cfg.InternalAudience})
+	queries := store.New(pool)
+	worker, err := push.New(ctx, queries, logger, cfg.PushSubscriber, cfg.ExpoPushAccessToken)
 	if err != nil {
 		return err
 	}
 	go worker.Run(ctx)
 	publicAPI, err := api.NewHandler(logger, verifier, api.NewServer(pool, cfg.ContactRequestDailyLimit).WithPushKey(worker.PublicKey()))
+	if err != nil {
+		return err
+	}
+	internalAPI, err := internalapi.NewHandler(logger, serviceVerifier, queries)
 	if err != nil {
 		return err
 	}
@@ -63,5 +70,6 @@ func serve(ctx context.Context) error {
 
 	return httpserver.Run(ctx, logger, cfg.ShutdownTimeout,
 		httpserver.New(cfg.HTTPAddr, httpserver.NewMux(logger, publicAPI, limits, checks)),
+		httpserver.New(cfg.InternalHTTPAddr, httpserver.NewMux(logger, internalAPI, limits, checks)),
 	)
 }

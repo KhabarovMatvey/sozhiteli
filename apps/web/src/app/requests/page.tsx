@@ -244,7 +244,7 @@ function RequestsList({
 function BlockedList() {
   const api = useApi();
   const blocks = useBlocks();
-  const [cards, setCards] = useState<Record<string, Card>>({});
+  const [names, setNames] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const ids = blocks.ids ? [...blocks.ids] : [];
@@ -252,9 +252,18 @@ function BlockedList() {
 
   useEffect(() => {
     if (!key) return;
+    const request = new AbortController();
     api.matching
-      .POST('/v1/candidates/lookup', { body: { user_ids: key.split(',').slice(0, 50) } })
-      .then(({ data }) => setCards(Object.fromEntries((data?.items ?? []).map((c) => [c.user_id, c]))));
+      .GET('/v1/blocks/names', { signal: request.signal })
+      .then(({ data }) => {
+        if (data && !request.signal.aborted) {
+          setNames(
+            Object.fromEntries(data.items.map(({ user_id, display_name }) => [user_id, display_name])),
+          );
+        }
+      })
+      .catch(() => undefined);
+    return () => request.abort();
   }, [api, key]);
 
   async function unblock(id: string) {
@@ -279,11 +288,11 @@ function BlockedList() {
       )}
       <div className="stack">
         {ids.map((id) => {
-          const card = cards[id];
+          const name = names[id] ?? `Пользователь …${id.slice(-6)}`;
           return (
             <article key={id} className="panel request">
-              <Avatar id={id} name={card?.display_name ?? '?'} size="m" />
-              <span>{card ? candidateTitle(card) : <span className="muted">Анкета недоступна</span>}</span>
+              <Avatar id={id} name={name} size="m" />
+              <span>{name}</span>
               <div className="request-actions">
                 <button type="button" className="btn" disabled={busy === id} onClick={() => void unblock(id)}>
                   Разблокировать

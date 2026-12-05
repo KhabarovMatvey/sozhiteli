@@ -89,7 +89,7 @@ flowchart TB
     subgraph services["Сеть сервисов"]
         profile["<b>Profile</b><br/>:8080 публичный API<br/>:9080 внутренний API"]
         matching["<b>Matching</b><br/>:8080 публичный API<br/>+ фоновая синхронизация"]
-        interaction["<b>Interaction</b><br/>:8080 публичный API"]
+        interaction["<b>Interaction</b><br/>:8080 публичный API<br/>:9080 внутренний API"]
     end
 
     subgraph data["Внутренняя сеть данных — без выхода наружу"]
@@ -105,6 +105,7 @@ flowchart TB
     edge -->|"/api/interaction/*"| interaction
 
     matching -->|"лента изменений анкет<br/>GET :9080, сервисный токен"| profile
+    matching -->|"видимость кандидатов<br/>GET :9080, сервисный токен"| interaction
     matching -.->|"client credentials"| idp
     profile & matching & interaction -.->|"ключи подписи (JWKS)"| idp
 
@@ -116,10 +117,9 @@ flowchart TB
 
 Ключевые свойства:
 
-- **Единственная межсервисная зависимость — Matching → Profile**, и она фоновая: при обработке
-  пользовательского запроса ни один сервис не вызывает другой. Циклов нет.
-- **Interaction не зависит ни от кого.**
-- Edge не подключён к сети данных; внутренний порт Profile (9080) через edge не маршрутизируется.
+- Matching обновляет проекцию из Profile в фоне. Для каталога, карточек и поиска по ID
+  Matching запрашивает актуальные исключения у Interaction.
+- Edge не подключён к сети данных. Внутренние порты Profile и Interaction доступны только в сети сервисов.
 - Каждый сервис проверяет токен сам; edge токены не проверяет.
 - Данные двух сервисов в одном экране соединяет клиент по `user_id`.
 
@@ -177,10 +177,10 @@ flowchart TB
 |---|---|
 | Анкета | Profile: `getQuestionnaire`, `listCities`, `getMyProfile`, `putMyProfile` |
 | Контакт | Interaction: `getMyContact`, `putMyContact` |
-| Выдача | Matching: `listCandidates` (фильтр `district`, сортировка `sort`); Interaction: `listBlocks` |
+| Выдача | Matching: `listCandidates` (фильтр `district`, сортировка `sort`, исключение заблокированных) |
 | Избранное | Interaction: `listFavorites`, `listContactRequests` (статусы); Matching: `lookupCandidates` |
 | Карточка кандидата | Matching: `getCandidate`; Profile: `getQuestionnaire` (подписи); Interaction: `listContactRequests?counterpart_id=…`, `listBlocks`, `blockUser`/`unblockUser`, `createReport` |
-| Запросы на контакт | Interaction: `listContactRequests`, `listBlocks`, `getAgreement`/`putAgreement`; Matching: `lookupCandidates` (карточки собеседников и заблокированных) |
+| Запросы на контакт | Interaction: `listContactRequests`, `listBlocks`, `getAgreement`/`putAgreement`; Matching: `lookupCandidates` (карточки собеседников), `listBlockedNames` (управление своими блокировками) |
 | Чат | Interaction: `listChatMessages`, `sendChatMessage`; Matching: `lookupCandidates` (имя собеседника) |
 | Уведомления | Interaction: `listNotifications`, `readNotification`; Matching: `lookupCandidates` (имена собеседников) |
 
@@ -267,22 +267,18 @@ Interaction; только читает и вычисляет над анкета
 
 ### Удаление данных пользователя
 
-Ручная операция оператора, `:id` — идентификатор пользователя:
+Отключите конкретную учётную запись в Keycloak, завершите её сессии и дождитесь,
+пока истечёт срок выданных access token. Затем в `deploy/production` запустите команду
+с идентификатором пользователя из Keycloak.
 
-```sql
--- 1. interaction_db
-DELETE FROM contact_request WHERE sender_id = :id OR recipient_id = :id;
-DELETE FROM contact WHERE user_id = :id;
-DELETE FROM user_block WHERE blocker_id = :id OR blocked_id = :id;
-DELETE FROM report WHERE reporter_id = :id OR reported_id = :id;
-DELETE FROM favorite WHERE owner_id = :id OR user_id = :id;  -- agreement удаляется вместе с запросом
--- 2. profile_db: отметку для ленты создаст триггер, копия исчезнет из Matching сама
-DELETE FROM profile WHERE user_id = :id;
--- 3. matching_db
-DELETE FROM candidate_view WHERE viewer_id = :id OR candidate_id = :id;
+```sh
+sh scripts/remove-user-data.sh UUID
 ```
 
-Затем удалить учётную запись в консоли Keycloak.
+Скрипт очищает подписки на push, запросы и связанную переписку, контакты, блокировки,
+жалобы, избранное, анкету и просмотры. Matching уберёт карточку после обработки
+удаления анкеты. Если операция прервалась, запустите ту же команду повторно.
+После успешного выполнения удалите учётную запись в консоли Keycloak.
 
 ## 5. Сценарии
 
@@ -374,6 +370,7 @@ sequenceDiagram
 | `matching.v1.yaml` | Matching | публичный | `/api/matching` |
 | `interaction.v1.yaml` | Interaction | публичный | `/api/interaction` |
 | `profile-internal.v1.yaml` | Profile | внутренний | `http://profile:9080`, только сеть сервисов |
+| `interaction-internal.v1.yaml` | Interaction | внутренний | `http://interaction:9080`, только сеть сервисов |
 
 | Операция | Метод и путь |
 |---|---|
@@ -387,6 +384,9 @@ sequenceDiagram
 | `listCandidates` | `GET /v1/candidates` |
 | `getCandidate` | `GET /v1/candidates/{user_id}` |
 | `lookupCandidates` | `POST /v1/candidates/lookup` |
+| `listBlockedNames` | `GET /v1/blocks/names` |
+| **Interaction, внутренний** | |
+| `listCandidateExclusions` | `GET /internal/v1/candidate-exclusions` |
 | **Interaction** | |
 | `getMyContact`, `putMyContact` | `GET`/`PUT /v1/me/contact` |
 | `createContactRequest` | `POST /v1/contact-requests` |
@@ -486,10 +486,9 @@ if (error) {
   Параметров «от чьего имени» в API нет.
 - Web хранит токены в `sessionStorage`; mobile — refresh-токен в защищённом хранилище устройства
   (`expo-secure-store`), access token в памяти.
-- Межсервисный вызов: Matching получает токен по client credentials (аудитория
-  `sozhiteli-internal`, роль `internal.profile-changes.read`). Пользовательский токен на
-  внутреннем API отклоняется, сервисный без роли получает `403`; порт 9080 наружу не
-  публикуется.
+- Matching получает сервисный токен по client credentials с аудиторией `sozhiteli-internal`.
+  Profile проверяет роль `internal.profile-changes.read`, а Interaction проверяет,
+  что токен выдан клиенту `matching-service`. Пользовательские токены отклоняются на обоих внутренних API.
 
 ### Правило раскрытия контакта
 
@@ -540,12 +539,12 @@ if (error) {
 |---|---|
 | Токены web доступны JavaScript страницы | При XSS токен можно украсть на срок его жизни (смягчено CSP) |
 | Interaction не проверяет существование анкеты получателя | Запросы на несуществующие идентификаторы в пределах суточного лимита |
-| Выдача Matching не знает о блокировках | Заблокированных скрывает клиент по `listBlocks`; страница выдачи может оказаться короче лимита |
+| Выдача Matching зависит от актуальных блокировок в Interaction | При недоступности внутреннего API Interaction каталог и карточки отвечают `503` |
 | Жалобы рассматриваются вручную | Мера к анкете (правка, удаление) — отдельное действие в Profile, автоматической блокировки нет |
 | Фильтр контактов в тексте анкеты обходим | Обмен контактами мимо системы |
 | Ограничение частоты только по IP | Общий лимит для пользователей за одним адресом |
 | Контакты хранятся в открытом виде | Раскрытие при компрометации БД (защита — шифрование диска) |
-| Нет подтверждения почты и сброса пароля | Нужен SMTP; подключается в консоли Keycloak |
+| Подтверждение почты и сброс пароля требуют SMTP | Включаются после проверки доставки. См. инструкцию настройки почты в разделе о размещении |
 
 ## 8. Устойчивость и наблюдаемость
 
@@ -556,7 +555,7 @@ if (error) {
 |---|---|---|
 | Profile | Выдача и сравнение (Matching на своей копии), запросы на контакт | Синхронизация повторяет попытки и возобновляется сама (`TestSyncSurvivesProfileOutage`) |
 | Matching | Анкеты, контакты, запросы | `503` от edge; после восстановления проекция догоняет ленту с сохранённого курсора |
-| Interaction | Анкеты, выдача, сравнение | `503` от edge |
+| Interaction | Анкеты, фоновое обновление проекции Matching | Запросы к Interaction и пользовательская выдача Matching отвечают `503` |
 | Keycloak | Запросы с уже выданными токенами до их истечения | Новые входы невозможны; сервисы стартуют и без Keycloak |
 | PostgreSQL | `/healthz` | `/readyz` → `503`; пул переподключается сам |
 | Перегрузка сервиса | Запросы в пределах лимита | Сверх `MAX_IN_FLIGHT` — немедленный `503` с `Retry-After` |
@@ -642,7 +641,7 @@ Index Scan по `candidate_feed_idx`, 0,3 мс. Два экземпляра Matc
 | ADR-0010 | Учёт событий (просмотры, запросы) в базах сервисов, сводка — внешним скриптом | Сервис аналитики; сторонняя аналитика; разбор логов | Нет нового компонента; сервисы не знают об аналитике |
 | ADR-0011 | Условия анкеты — типизированные поля; привычки — словарь «код вопроса → код варианта» с версией определения | Каждый вопрос — поле контракта; всё в свободном JSON; конструктор анкет в таблицах | Фильтрация по индексам; новый вопрос — без изменения контракта и Matching |
 | ADR-0012 | Межсервисная аутентификация: client credentials, отдельная аудитория, роль, отдельный порт | Только сетевая изоляция; общий секрет; mTLS | Короткоживущие токены тем же кодом проверки, без новой инфраструктуры |
-| ADR-0013 | Страницы входа: дочерняя тема `keycloak.v2` (CSS и русские тексты), регистрация только по почте | Свой экран входа с паролем; переопределение шаблонов | Пароль видит только Keycloak; тема переживает обновления Keycloak |
+| ADR-0013 | Страницы входа: дочерняя тема `keycloak.v2` (CSS, русские тексты и форма ввода кода), регистрация по почте | Свой экран входа с паролем | Пароль видит только Keycloak |
 
 ## 11. Клиенты
 
@@ -732,8 +731,9 @@ tests/load/               сценарии k6
 | `OIDC_AUDIENCE` | Аудитория пользовательских токенов | `sozhiteli-api` |
 | `MIGRATE_DATABASE_URL` | Роль миграций, только для `migrate` | — |
 
-Profile: `INTERNAL_HTTP_ADDR` (`:9080`), `INTERNAL_OIDC_AUDIENCE` (`sozhiteli-internal`).
-Matching: `PROFILE_INTERNAL_URL`, `OIDC_TOKEN_URL`, `SERVICE_CLIENT_ID`, `SERVICE_CLIENT_SECRET`
+Profile и Interaction используют `INTERNAL_HTTP_ADDR` (`:9080`) и
+`INTERNAL_OIDC_AUDIENCE` (`sozhiteli-internal`).
+Matching: `PROFILE_INTERNAL_URL`, `INTERACTION_INTERNAL_URL`, `OIDC_TOKEN_URL`, `SERVICE_CLIENT_ID`, `SERVICE_CLIENT_SECRET`
 (обязательны), `SYNC_INTERVAL` (`5s`), `SYNC_BATCH_SIZE` (`200`). Interaction:
 `CONTACT_REQUEST_DAILY_LIMIT` (`20`).
 
@@ -779,10 +779,14 @@ npm run web:dev      # http://localhost:3000
 | http://localhost:3000 | Web-приложение |
 | http://localhost:8080/api/{profile,matching,interaction}/ | API через edge |
 | http://localhost:8081 | Keycloak |
+| http://localhost:8025 | Mailpit, входящие письма локальной среды |
+
+После регистрации откройте письмо в Mailpit и введите шестизначный код на странице подтверждения.
 
 Тестовые пользователи описаны в `deploy/compose/keycloak/realm-dev.json`, учётная запись
-администратора Keycloak — в `deploy/compose/.env`. Изменения `realm-dev.json` применяются к
-работающему Keycloak только после `npm run infra:reset`: импорт пропускает существующий realm.
+администратора Keycloak — в `deploy/compose/.env`. Импорт пропускает существующий realm.
+В уже созданном realm `sozhiteli` задайте в **Realm settings → Email** хост `mailpit`, порт `1025`
+и адрес отправителя `noreply@sozhiteli.test`, затем включите **Verify email** на вкладке **Login**.
 
 Остановить — `npm run infra:down`; остановить и стереть данные — `npm run infra:reset`.
 
@@ -806,6 +810,7 @@ Tailscale без публикации в интернете. На ПК: `tailsca
 | Контрактный | Ответы соответствуют OpenAPI; каждая операция требует токен; запрос, нарушающий схему, отклоняется | `npm run backend:test` |
 | Интеграционный | Настоящий PostgreSQL во временном контейнере: миграции, запросы, транзакции, триггеры, лента | `npm run backend:test:integration` |
 | Сквозной | Собранные образы, сеть, Keycloak, изоляция БД, синхронизация | `npm run infra:smoke` |
+| Продуктовый сценарий | Две временные учётные записи, анкеты, согласие, чат, уведомление и блокировка | `npm run product:smoke` после запуска локального Compose |
 | Нагрузочный | Задержки и ошибки при заданной интенсивности | `npm run load:baseline`, `load:product` |
 
 Ключевые свойства, закреплённые тестами: доступ к чату после принятия и приватность внешнего контакта;
@@ -890,14 +895,52 @@ sudo sh scripts/keycloak-admin-setup.sh          # один раз: вход в 
 Копию `.env` стоит сохранить отдельно: без неё резервные копии не восстановить на новом сервере.
 Если сервер не может скачать базовые образы, их собирают локально и загружают архивом:
 `node deploy/production/pack.mjs --images --domain ваш-домен.ru` (добавьте `--app-only`, чтобы
-сохранить только образы приложения), на сервере `docker load -i …` и
+сохранить только образы приложения и Keycloak), на сервере `docker load -i …` и
 `docker compose up -d --no-build`. Домен вшивается в сборку web.
+
+Обновляйте Matching и Interaction вместе. Новый Matching запрашивает блокировки
+у Interaction через внутренний API и при отсутствии этого API временно закрывает выдачу.
 
 **Консоль Keycloak** — через SSH-туннель: `ssh -L 8081:127.0.0.1:8081 user@IP`, затем
 http://localhost:8081/id/admin/ (логин и пароль — `KEYCLOAK_ADMIN_*` в `.env`).
 
 При обновлении действующего realm `sozhiteli` задайте **Realm settings → General → Display name**
 «Уживемся». Keycloak [пропускает существующий realm при импорте на старте](https://www.keycloak.org/server/importExport#importing-a-realm-during-startup).
+
+**Почта.** Настройте SMTP в разделе **Realm settings → Email** для realm `sozhiteli`
+или передайте приватный файл скрипту. Пример структуры для SMTP с STARTTLS:
+
+```json
+{
+  "smtpServer": {
+    "host": "smtp.example.net",
+    "port": "587",
+    "from": "no-reply@example.net",
+    "starttls": "true",
+    "auth": "true",
+    "user": "mailer",
+    "password": "<пароль SMTP>"
+  }
+}
+```
+
+```sh
+sh scripts/keycloak-mail.sh configure /закрытый/путь/smtp.json
+```
+
+Файл с паролем храните отдельно от репозитория. Проверьте доставку через **Test connection**
+в консоли. Затем включите **Verify email** и **Forgot password** на вкладке **Login**
+или выполните `sh scripts/keycloak-mail.sh enable`. Используйте тестовую учётную запись
+для проверки регистрации и сброса пароля. [Документация Keycloak](https://www.keycloak.org/docs/latest/server_admin/#_email)
+
+После проверки отправки задайте `EMAIL_VERIFICATION_AVAILABLE=true` в `deploy/production/.env`
+и из каталога `deploy/production` выполните `sudo docker compose up -d --no-deps --no-build web`.
+В настройках аккаунта появится кнопка «Подтвердить почту» у пользователей с неподтверждённым адресом.
+
+Для настройки подтверждения отдельно у каждого пользователя в существующем realm запустите
+`sudo sh scripts/keycloak-mail.sh setup-policy` из `deploy/production`. Скрипт добавляет в профиль
+пользователя одно поле с доступом только для администратора. После обновления Keycloak, Profile и
+Web параметры подтверждения появятся в разделе «Пользователи» админки.
 
 **Резервные копии.** `sudo sh scripts/backup.sh` делает `pg_dump` четырёх баз в
 `/var/backups/sozhiteli/<время>/`, проверяет читаемость и удаляет копии старше 14 дней.

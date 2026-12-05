@@ -33,7 +33,14 @@ func (s *Server) CreateAdminUser(ctx context.Context, request CreateAdminUserReq
 	if s.adminUsers == nil {
 		return nil, problem.Unavailable(time.Second)
 	}
-	id, err := s.adminUsers.Create(ctx, email, *request.Body.Password)
+	policy := adminusers.EmailVerificationRealm
+	if request.Body.EmailVerification != nil {
+		if !request.Body.EmailVerification.Valid() {
+			return nil, problem.InvalidRequest("invalid email verification policy")
+		}
+		policy = adminusers.EmailVerificationPolicy(*request.Body.EmailVerification)
+	}
+	id, err := s.adminUsers.Create(ctx, email, *request.Body.Password, policy)
 	switch {
 	case errors.Is(err, adminusers.ErrAccountExists):
 		return nil, problem.Conflict("account_exists", "an account with this email already exists")
@@ -44,6 +51,36 @@ func (s *Server) CreateAdminUser(ctx context.Context, request CreateAdminUserReq
 	}
 	s.recordAdminChange(ctx, "account", "create", admin, id)
 	return CreateAdminUser201JSONResponse{Id: id}, nil
+}
+
+func (s *Server) SetAdminUserEmailVerification(ctx context.Context, request SetAdminUserEmailVerificationRequestObject) (SetAdminUserEmailVerificationResponseObject, error) {
+	if err := requireAdmin(ctx); err != nil {
+		return nil, err
+	}
+	admin, err := auth.UserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if request.Body == nil || !request.Body.EmailVerification.Valid() {
+		return nil, problem.InvalidRequest("a valid email verification policy is required")
+	}
+	if s.adminUsers == nil {
+		return nil, problem.Unavailable(time.Second)
+	}
+	policy := adminusers.EmailVerificationPolicy(request.Body.EmailVerification)
+	changed, err := s.adminUsers.SetEmailVerification(ctx, request.UserId, policy)
+	switch {
+	case errors.Is(err, adminusers.ErrServiceAccount):
+		return nil, problem.Forbidden()
+	case errors.Is(err, adminusers.ErrAccountMissing):
+		return nil, problem.New(http.StatusNotFound, "account_not_found", "account not found")
+	case err != nil:
+		return nil, problem.Unavailable(time.Second)
+	}
+	if changed {
+		s.recordAdminChange(ctx, "account", "email_verification_"+string(policy), admin, request.UserId)
+	}
+	return SetAdminUserEmailVerification204Response{}, nil
 }
 
 func (s *Server) DeleteAdminUser(ctx context.Context, request DeleteAdminUserRequestObject) (DeleteAdminUserResponseObject, error) {

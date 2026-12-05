@@ -150,9 +150,10 @@ type notification struct {
 
 func (w *Worker) send(ctx context.Context, job store.ClaimPushDeliveriesRow) (retry, expired bool) {
 	body := "У вас новый запрос на знакомство."
-	if job.Kind == "chat_message" {
+	switch job.Kind {
+	case "chat_message":
 		body = "У вас новое сообщение."
-	} else if job.Kind == "request_accepted" {
+	case "request_accepted":
 		body = "Ваш запрос на знакомство приняли."
 	}
 	alert := notification{Title: "Уживемся", Body: body, RequestID: job.RequestID.String(), Kind: job.Kind}

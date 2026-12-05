@@ -13,7 +13,8 @@ type Config struct {
 
 	// ProfileInternalURL is the base URL of the Profile internal API
 	// (PROFILE_INTERNAL_URL).
-	ProfileInternalURL string
+	ProfileInternalURL     string
+	InteractionInternalURL string
 	// TokenURL is the OIDC token endpoint used to obtain the service token
 	// (OIDC_TOKEN_URL).
 	TokenURL string
@@ -34,13 +35,14 @@ type Config struct {
 func Load() (Config, error) {
 	l := platform.NewLoader()
 	cfg := Config{
-		Base:               platform.LoadBase(l),
-		ProfileInternalURL: l.RequiredString("PROFILE_INTERNAL_URL"),
-		TokenURL:           l.RequiredString("OIDC_TOKEN_URL"),
-		ClientID:           l.RequiredString("SERVICE_CLIENT_ID"),
-		ClientSecret:       l.RequiredString("SERVICE_CLIENT_SECRET"),
-		SyncInterval:       l.Duration("SYNC_INTERVAL", 5*time.Second),
-		SyncBatchSize:      min(l.Int("SYNC_BATCH_SIZE", 200), 500),
+		Base:                   platform.LoadBase(l),
+		ProfileInternalURL:     l.RequiredString("PROFILE_INTERNAL_URL"),
+		InteractionInternalURL: l.RequiredString("INTERACTION_INTERNAL_URL"),
+		TokenURL:               l.RequiredString("OIDC_TOKEN_URL"),
+		ClientID:               l.RequiredString("SERVICE_CLIENT_ID"),
+		ClientSecret:           l.RequiredString("SERVICE_CLIENT_SECRET"),
+		SyncInterval:           l.Duration("SYNC_INTERVAL", 5*time.Second),
+		SyncBatchSize:          min(l.Int("SYNC_BATCH_SIZE", 200), 500),
 	}
 	return cfg, l.Err()
 }

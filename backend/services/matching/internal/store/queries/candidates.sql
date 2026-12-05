@@ -43,6 +43,7 @@ WHERE c.search_status = 'searching'
                   WHERE c.habits ? q.code
                     AND sqlc.arg(viewer_habits)::jsonb ? q.code
                     AND c.habits ->> q.code <> sqlc.arg(viewer_habits)::jsonb ->> q.code)
+  AND NOT (c.user_id = ANY(COALESCE(sqlc.arg(excluded_user_ids)::uuid[], '{}'::uuid[])))
   AND (sqlc.narg(district)::text IS NULL OR strpos(lower(c.districts), lower(sqlc.narg(district)::text)) > 0)
   AND (sqlc.narg(filter_budget_min)::integer IS NULL
        OR sqlc.narg(filter_budget_min)::integer <= LEAST(c.budget_max_rub, sqlc.arg(budget_max_rub)::integer))

@@ -15,6 +15,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { config } from './config';
 
 export const CALLBACK_PATH = '/auth/callback';
+export const VERIFY_EMAIL_ACTION = 'VERIFY_EMAIL';
 
 let manager: UserManager | null = null;
 
@@ -29,7 +30,7 @@ export function getUserManager(): UserManager {
     redirect_uri: `${window.location.origin}${CALLBACK_PATH}`,
     post_logout_redirect_uri: `${window.location.origin}/`,
     response_type: 'code',
-    scope: 'openid',
+    scope: 'openid email',
     automaticSilentRenew: true,
     userStore: new WebStorageStateStore({ store: window.sessionStorage }),
   });
@@ -42,9 +43,13 @@ export interface AuthState {
   status: AuthStatus;
   /** Идентификатор пользователя (claim sub) или null. */
   userId: string | null;
+  email: string | null;
+  emailVerified: boolean | null;
+  emailVerificationAvailable: boolean;
   /** Только подсказка для навигации; backend отдельно проверяет роль. */
   isAdmin: boolean;
   signIn: () => Promise<void>;
+  verifyEmail: () => Promise<void>;
   signOut: () => Promise<void>;
   /** Действующий access token или null. Используется клиентом API. */
   getAccessToken: () => Promise<string | null>;
@@ -56,19 +61,18 @@ function activeUser(user: User | null): User | null {
   return user && !user.expired ? user : null;
 }
 
-export function AuthProvider({ children }: { children: ReactNode }) {
-  const [status, setStatus] = useState<AuthStatus>('loading');
-  const [userId, setUserId] = useState<string | null>(null);
-  const [isAdmin, setIsAdmin] = useState(false);
+export function AuthProvider({
+  children,
+  emailVerificationAvailable,
+}: {
+  children: ReactNode;
+  emailVerificationAvailable: boolean;
+}) {
+  const [user, setUser] = useState<User | null>();
 
   useEffect(() => {
     const userManager = getUserManager();
-    const apply = (user: User | null) => {
-      const current = activeUser(user);
-      setUserId(current?.profile.sub ?? null);
-      setIsAdmin(hasRealmRole(current?.access_token, ADMIN_ROLE));
-      setStatus(current ? 'authenticated' : 'anonymous');
-    };
+    const apply = (user: User | null) => setUser(activeUser(user));
 
     userManager.getUser().then(apply, () => apply(null));
 
@@ -85,6 +89,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signIn = useCallback(() => getUserManager().signinRedirect(), []);
+  const verifyEmail = useCallback(
+    () =>
+      getUserManager().signinRedirect({
+        extraQueryParams: { kc_action: VERIFY_EMAIL_ACTION },
+        state: VERIFY_EMAIL_ACTION,
+      }),
+    [],
+  );
   const signOut = useCallback(() => getUserManager().signoutRedirect(), []);
   const getAccessToken = useCallback(async () => {
     const user = activeUser(await getUserManager().getUser());
@@ -92,8 +104,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<AuthState>(
-    () => ({ status, userId, isAdmin, signIn, signOut, getAccessToken }),
-    [status, userId, isAdmin, signIn, signOut, getAccessToken],
+    () => ({
+      status: user === undefined ? 'loading' : user ? 'authenticated' : 'anonymous',
+      userId: user?.profile.sub ?? null,
+      email: user?.profile.email ?? null,
+      emailVerified: user?.profile.email_verified ?? null,
+      emailVerificationAvailable,
+      isAdmin: hasRealmRole(user?.access_token, ADMIN_ROLE),
+      signIn,
+      verifyEmail,
+      signOut,
+      getAccessToken,
+    }),
+    [user, emailVerificationAvailable, signIn, verifyEmail, signOut, getAccessToken],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
