@@ -1,34 +1,28 @@
-/*
- * Дизайн-система web-приложения: светлый интерфейс в духе досок объявлений —
- * белые карточки на светло-сером фоне, крупный жирный бюджет, синие действия,
- * скругления 12–16 px. Все цвета и размеры - переменные ниже.
- */
-
 :root {
   color-scheme: light;
 
-  --bg: #f2f2f2;
+  --bg: #f5f6ef;
   --surface: #ffffff;
-  --surface-muted: #f5f5f5;
-  --text: #1a1a1a;
-  --text-muted: #666666;
-  --line: #e4e4e4;
+  --surface-muted: #edf1e8;
+  --text: #1c3026;
+  --text-muted: #526458;
+  --line: #dce5d8;
 
-  --primary: #066cbc;
-  --primary-hover: #00599e;
-  --primary-soft: #e7f3ff;
-  --accent: #00b956;
-  --accent-hover: #00a24b;
-  --accent-soft: #e5f7ed;
+  --primary: #24664e;
+  --primary-hover: #1a503b;
+  --primary-soft: #dfeeda;
+  --accent: #24664e;
+  --accent-hover: #1a503b;
+  --accent-soft: #e8f1e1;
   --danger: #e33b2e;
   --danger-soft: #fdecea;
   --warning-soft: #fff5e0;
 
-  --radius-s: 8px;
-  --radius-m: 12px;
-  --radius-l: 16px;
-  --shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 4px 16px rgb(0 0 0 / 0.06);
-  --shadow-hover: 0 2px 6px rgb(0 0 0 / 0.08), 0 10px 28px rgb(0 0 0 / 0.1);
+  --radius-s: 10px;
+  --radius-m: 16px;
+  --radius-l: 20px;
+  --shadow: 0 1px 2px rgb(28 48 38 / 0.04);
+  --shadow-hover: 0 6px 20px rgb(28 48 38 / 0.1);
   --page: 1200px;
   --gap: 16px;
 }
@@ -157,7 +151,7 @@ p {
 /* ---------- шапка ---------- */
 
 .site-header {
-  background: var(--surface);
+  background: var(--bg);
   border-bottom: 1px solid var(--line);
   position: sticky;
   top: 0;
@@ -206,7 +200,7 @@ p {
   color: var(--text);
   font-weight: 600;
   padding: 8px 12px;
-  border-radius: var(--radius-s);
+  border-radius: 22px;
   white-space: nowrap;
   display: inline-flex;
   gap: 6px;
@@ -235,10 +229,15 @@ p {
   place-items: center;
 }
 
+@media (max-width: 730px) {
+  .site-header-inner {
+    flex-wrap: wrap;
+  }
+}
+
 @media (max-width: 720px) {
   .site-header-inner {
     height: auto;
-    flex-wrap: wrap;
     padding-top: 10px;
     padding-bottom: 10px;
     gap: 10px;
@@ -386,6 +385,7 @@ textarea.input {
 
 .panel {
   background: var(--surface);
+  border: 1px solid var(--line);
   border-radius: var(--radius-l);
   padding: 20px;
   box-shadow: var(--shadow);
@@ -415,6 +415,7 @@ textarea.input {
 
 .tile {
   background: var(--surface);
+  border: 1px solid var(--line);
   border-radius: var(--radius-l);
   overflow: hidden;
   box-shadow: var(--shadow);
@@ -439,7 +440,7 @@ textarea.input {
 }
 
 .tile-cover {
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 16 / 9;
   display: grid;
   place-items: center;
   position: relative;
@@ -465,6 +466,10 @@ textarea.input {
   font-size: 16px;
   font-weight: 700;
   color: var(--primary);
+}
+
+.tile .tile-title {
+  color: var(--text);
 }
 
 .tile-price {
@@ -986,18 +991,18 @@ textarea.input {
 /* ---------- главная ---------- */
 
 .hero {
-  background: var(--surface);
-  border-radius: 24px;
+  background: var(--bg);
   padding: 48px;
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
   gap: 32px;
   align-items: center;
-  box-shadow: var(--shadow);
 }
 
 .hero h1 {
-  font-size: 40px;
+  font-size: clamp(32px, 4.5vw, 58px);
+  font-weight: 900;
+  letter-spacing: -0.04em;
   line-height: 1.1;
 }
 
@@ -1067,9 +1072,11 @@ textarea.input {
     grid-template-columns: 1fr;
     padding: 28px;
   }
+}
 
-  .hero h1 {
-    font-size: 30px;
+@media (max-width: 730px) {
+  .hero {
+    padding-inline: 0;
   }
 }
 
@@ -1156,7 +1163,7 @@ textarea.input {
   }
 }
 
-/* Узкий экран: шапка в две строки, выдача - две колонки плиток. */
+/* Узкий экран: шапка в две строки. */
 @media (max-width: 720px) {
   .site-header-inner > .btn {
     margin-left: auto;
@@ -1179,9 +1186,30 @@ textarea.input {
   }
 }
 
+@media (max-width: 730px) {
+  .grid-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .grid-cards .tile {
+    display: grid;
+    grid-template-columns: 98px minmax(0, 1fr);
+  }
+
+  .grid-cards .tile-cover {
+    min-height: 110px;
+    aspect-ratio: auto;
+  }
+
+  .grid-cards .tile-badge {
+    left: 4px;
+    right: 4px;
+    bottom: 4px;
+  }
+}
+
 @media (max-width: 560px) {
   .grid-cards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
 

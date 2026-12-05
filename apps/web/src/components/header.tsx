@@ -9,7 +9,6 @@ import { useApi } from '@/lib/api';
 import { useIncomingCount } from '@/lib/incoming';
 import { usePageVisible } from '@/lib/visibility';
 import { disableWebPush } from '@/lib/web-push';
-import { DesignSwitch } from './design-switch';
 
 export function Logo() {
   return (
@@ -20,7 +19,7 @@ export function Logo() {
   );
 }
 
-export function Header({ design }: { design: 'classic' | 'modern' }) {
+export function Header() {
   const auth = useAuth();
   const pathname = usePathname();
   const incoming = useIncomingCount();
@@ -83,7 +82,6 @@ export function Header({ design }: { design: 'classic' | 'modern' }) {
             )}
           </>
         )}
-        <DesignSwitch initial={design} />
       </div>
     </header>
   );
