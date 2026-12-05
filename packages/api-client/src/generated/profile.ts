@@ -120,8 +120,32 @@ export interface paths {
      */
     get: operations['listAdminUsers'];
     put?: never;
-    post?: never;
+    /**
+     * Создать учётную запись
+     * @description Только роль sozhiteli-admin. Почта используется как логин. Пользователь меняет временный пароль при первом входе.
+     */
+    post: operations['createAdminUser'];
     delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/users/{user_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Удалить учётную запись и анкету пользователя
+     * @description Только роль sozhiteli-admin. Удаление собственного или служебного аккаунта запрещено. Повторный запрос завершает удаление, если аккаунт уже отсутствует в Keycloak.
+     */
+    delete: operations['deleteAdminUser'];
     options?: never;
     head?: never;
     patch?: never;
@@ -364,6 +388,15 @@ export interface components {
       user_id: string;
       /** @description Нормализованный JPEG в стандартном Base64 без префикса data URL. */
       jpeg_base64: string;
+    };
+    AdminCreateUserInput: {
+      /** Format: email */
+      email: string;
+      /**
+       * Format: password
+       * @description Временный пароль для первого входа
+       */
+      password: string;
     };
     AdminUser: {
       /** Format: uuid */
@@ -863,6 +896,81 @@ export interface operations {
         content: {
           'application/json': components['schemas']['AdminUserList'];
         };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthorized'];
+      403: components['responses']['Forbidden'];
+      503: components['responses']['Error'];
+      default: components['responses']['Error'];
+    };
+  };
+  createAdminUser: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AdminCreateUserInput'];
+      };
+    };
+    responses: {
+      /** @description Аккаунт создан */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+          };
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthorized'];
+      403: components['responses']['Forbidden'];
+      /** @description Учётная запись с такой почтой уже существует (account_exists) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Keycloak отклонил адрес или временный пароль (account_creation_rejected) */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      503: components['responses']['Error'];
+      default: components['responses']['Error'];
+    };
+  };
+  deleteAdminUser: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        user_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Учётная запись и анкета отсутствуют */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       400: components['responses']['BadRequest'];
       401: components['responses']['Unauthorized'];

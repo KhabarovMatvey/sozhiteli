@@ -29,7 +29,7 @@
       },
       {
         "name": "sozhiteli-admin",
-        "description": "Встроенная панель администратора: чтение пользователей и данных сервисов. Назначается вручную."
+        "description": "Встроенная панель администратора: управление аккаунтами и просмотр данных сервисов. Назначается вручную."
       }
     ]
   },
@@ -186,8 +186,8 @@
     },
     {
       "clientId": "profile-admin-reader",
-      "name": "Profile: чтение пользователей для встроенной админки",
-      "description": "Серверный клиент без входа человека. Только realm-management:view-users.",
+      "name": "Profile: управление аккаунтами для встроенной админки",
+      "description": "Серверный клиент для управления аккаунтами через Profile.",
       "enabled": true,
       "publicClient": false,
       "clientAuthenticatorType": "client-secret",
@@ -242,7 +242,8 @@
       "serviceAccountClientId": "profile-admin-reader",
       "clientRoles": {
         "realm-management": [
-          "view-users"
+          "view-users",
+          "manage-users"
         ]
       }
     }

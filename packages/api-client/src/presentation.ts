@@ -18,6 +18,8 @@ type Contact = InteractionComponents['schemas']['Contact'];
 const problemMessages: Record<string, string> = {
   unauthorized: 'Сессия истекла. Войдите снова.',
   profile_not_found: 'Анкета ещё не заполнена.',
+  account_exists: 'Аккаунт с такой почтой уже существует.',
+  account_creation_rejected: 'Проверьте почту и временный пароль. Пароль должен отличаться от адреса почты.',
   profile_not_ready:
     'Ваша анкета ещё не готова: заполните её или подождите несколько секунд после сохранения.',
   candidate_not_found: 'Анкета не найдена: возможно, её удалили.',

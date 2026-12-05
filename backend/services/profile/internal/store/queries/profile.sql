@@ -46,3 +46,7 @@ RETURNING *;
 -- Удаляет анкету. Отметку для ленты изменений создаёт триггер profile_record_deletion.
 DELETE FROM profile
 WHERE user_id = sqlc.arg(user_id);
+
+-- name: DeleteAccountProfile :one
+-- Предотвращает восстановление анкеты оставшимся токеном удалённого аккаунта.
+SELECT profile_delete_account(sqlc.arg(user_id)::uuid)::bigint;
