@@ -20,7 +20,7 @@ type Status = InteractionSchemas['ContactRequestStatus'];
 
 const statusText: Record<Status, string> = {
   pending: 'запрос ждёт ответа',
-  accepted: 'контакты открыты',
+  accepted: 'запрос принят',
   declined: 'запрос отклонён',
   cancelled: 'запрос отозван',
 };

@@ -66,7 +66,7 @@ func TestBlockForbidsRequestsInBothDirections(t *testing.T) {
 	expect(t, f.send(t, boris, anna), http.StatusCreated, "")
 }
 
-func TestBlockDeclinesPendingAndHidesRevealedContacts(t *testing.T) {
+func TestBlockDeclinesPendingAndHidesChatAccess(t *testing.T) {
 	f := newDBFixture(t, 20)
 	anna := f.withContact(t, "anna_ch")
 	boris := f.withContact(t, "boris_ch")
@@ -77,11 +77,11 @@ func TestBlockDeclinesPendingAndHidesRevealedContacts(t *testing.T) {
 	expect(t, f.answer(t, anna, accepted, "accept"), http.StatusOK, "")
 
 	f.block(t, anna, boris)
-	f.block(t, vera, anna) // blocked by the other side hides the contact too
+	f.block(t, vera, anna)
 
 	expect(t, f.answer(t, anna, pending, "accept"), http.StatusConflict, "already_responded")
 	for _, item := range f.list(t, boris, "direction=outgoing").Items {
-		if item.Status != api.Declined || item.CounterpartContact != nil {
+		if item.Status != api.Declined || item.ChatAvailable {
 			t.Fatalf("pending request survived the block: %+v", item)
 		}
 	}
@@ -90,7 +90,7 @@ func TestBlockDeclinesPendingAndHidesRevealedContacts(t *testing.T) {
 		query string
 	}{{anna, "direction=incoming"}, {vera, "direction=outgoing"}} {
 		for _, item := range f.list(t, view.who, view.query).Items {
-			if item.CounterpartContact != nil {
+			if item.ChatAvailable {
 				t.Fatalf("contact revealed despite a block (%s): %+v", view.query, item)
 			}
 		}

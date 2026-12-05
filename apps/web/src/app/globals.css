@@ -1703,6 +1703,16 @@ textarea.input {
   height: 38px;
 }
 
+.chat-tools-button {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.chat-tools {
+  padding: 12px 14px;
+  border-top: 1px solid var(--line);
+}
+
 .chat-state {
   padding: 16px;
 }

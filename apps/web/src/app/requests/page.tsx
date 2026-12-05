@@ -4,15 +4,14 @@ import {
   type InteractionSchemas,
   type MatchingSchemas,
   type Problem,
-  contactLabel,
-  contactUrl,
   formatBudget,
   formatDate,
+  networkProblem,
   problemMessage,
 } from '@sozhiteli/api-client';
 import { useProfilePhotos } from '@sozhiteli/api-client/profile-photo';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 
 import { AgreementEditor } from '@/components/agreement-editor';
@@ -31,7 +30,7 @@ type Card = MatchingSchemas['CandidateCard'];
 
 const statusChips: Record<ContactRequest['status'], { text: string; tone: string }> = {
   pending: { text: 'ждёт ответа', tone: 'chip-mid' },
-  accepted: { text: 'контакты открыты', tone: 'chip-good' },
+  accepted: { text: 'принят', tone: 'chip-good' },
   declined: { text: 'отклонён', tone: 'chip-low' },
   cancelled: { text: 'отозван', tone: '' },
 };
@@ -46,6 +45,7 @@ function RequestsList({
   agreement?: string;
 }) {
   const api = useApi();
+  const router = useRouter();
   const cities = useCities();
   const [items, setItems] = useState<ContactRequest[]>([]);
   const [cards, setCards] = useState<Record<string, Card>>({});
@@ -93,13 +93,17 @@ function RequestsList({
     setActionProblem(null);
     setBusy(id);
     const path = `/v1/contact-requests/{request_id}/${action}` as const;
-    const { data, error } = await api.interaction.POST(path, { params: { path: { request_id: id } } });
-    setBusy(null);
-    if (data) {
-      setItems((prev) => prev.map((r) => (r.id === id ? data : r)));
-      refreshIncomingCount();
-    } else {
-      setActionProblem(error ?? null);
+    try {
+      const { data, error } = await api.interaction.POST(path, { params: { path: { request_id: id } } });
+      if (data) {
+        setItems((prev) => prev.map((r) => (r.id === id ? data : r)));
+        refreshIncomingCount();
+        if (action === 'accept' && data.chat_available) router.push(`/requests/${id}/chat`);
+      } else setActionProblem(error ?? networkProblem);
+    } catch {
+      setActionProblem(networkProblem);
+    } finally {
+      setBusy(null);
     }
   }
 
@@ -113,11 +117,11 @@ function RequestsList({
     if (counterpart) return <EmptyState title="Запрос недоступен" icon="✉️" />;
     return direction === 'incoming' ? (
       <EmptyState icon="📭" title="Входящих запросов пока нет">
-        <p className="muted">Когда кто-то захочет обменяться с вами контактами, запрос появится здесь.</p>
+        <p className="muted">Когда кто-то предложит познакомиться, запрос появится здесь.</p>
       </EmptyState>
     ) : (
       <EmptyState icon="✉️" title="Вы ещё никому не писали">
-        <p className="muted">Найдите подходящего человека и запросите контакт на странице его анкеты.</p>
+        <p className="muted">Предложите знакомство на странице анкеты подходящего человека.</p>
         <Link href="/candidates" className="btn btn-primary">
           Смотреть кандидатов
         </Link>
@@ -130,13 +134,11 @@ function RequestsList({
       {actionProblem && (
         <div className="alert" role="alert">
           <p>{problemMessage(actionProblem)}</p>
-          {actionProblem.code === 'contact_required' && <Link href="/contact">Указать контакт →</Link>}
         </div>
       )}
       {visible.map((r) => {
         const card = cards[r.counterpart_id];
         const chip = statusChips[r.status];
-        const contact = r.status === 'accepted' ? r.counterpart_contact : undefined;
         const city = card ? cityName(cities.data, card.city_id) : undefined;
         return (
           <article key={r.id} className="panel request">
@@ -184,22 +186,12 @@ function RequestsList({
                   Отозвать запрос
                 </button>
               )}
-              {contact && (
+              {r.chat_available && (
                 <Link className="btn btn-accent" href={`/requests/${r.id}/chat`}>
                   Открыть чат
                 </Link>
               )}
-              {contact && (
-                <a
-                  className="contact-link"
-                  href={contactUrl(contact)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {contactLabel(contact)}
-                </a>
-              )}
-              {contact && (
+              {r.chat_available && (
                 <button
                   type="button"
                   className="btn btn-ghost"
@@ -216,7 +208,7 @@ function RequestsList({
                     disabled={busy === r.id}
                     onClick={() => void answer(r.id, 'accept')}
                   >
-                    Принять и обменяться
+                    Принять и открыть чат
                   </button>
                   <button
                     type="button"
@@ -229,7 +221,7 @@ function RequestsList({
                 </>
               )}
             </div>
-            {contact && openAgreement === r.id && (
+            {r.chat_available && openAgreement === r.id && (
               <div className="request-extra">
                 <AgreementEditor requestId={r.id} />
               </div>
@@ -319,7 +311,7 @@ function RequestsScreen({
   return (
     <>
       <div className="page-head">
-        <h1>Запросы на контакт</h1>
+        <h1>Запросы на знакомство</h1>
         {counterpart && (
           <Link className="btn" href="/requests">
             Все запросы

@@ -172,11 +172,6 @@ func TestCreateRequestRules(t *testing.T) {
 	f := newDBFixture(t, 20)
 	anna := f.withContact(t, "anna_ch")
 	boris := f.withContact(t, "boris_ch")
-	noContact := f.person(t)
-
-	t.Run("sender without contact", func(t *testing.T) {
-		expect(t, f.send(t, noContact, anna), http.StatusConflict, "contact_required")
-	})
 	t.Run("to yourself", func(t *testing.T) {
 		expect(t, f.send(t, anna, anna), http.StatusUnprocessableEntity, "validation_failed")
 	})
@@ -187,7 +182,7 @@ func TestCreateRequestRules(t *testing.T) {
 		if got.Status != api.Pending || got.Direction != api.Outgoing || got.CounterpartId.String() != boris.id {
 			t.Errorf("request = %+v", got)
 		}
-		if got.CounterpartContact != nil || got.RespondedAt != nil {
+		if got.ChatAvailable || got.CounterpartContact != nil || got.RespondedAt != nil {
 			t.Errorf("pending request exposes %+v", got)
 		}
 	})
@@ -283,7 +278,7 @@ func TestConcurrentOppositeRequestsCreateOne(t *testing.T) {
 
 // --- lists, answers and the reveal rule ------------------------
 
-func TestContactIsRevealedOnlyAfterAcceptance(t *testing.T) {
+func TestAcceptanceOpensChatWithoutRevealingSavedContacts(t *testing.T) {
 	f := newDBFixture(t, 20)
 	anna := f.withContact(t, "anna_ch")
 	boris := f.withContact(t, "boris_ch")
@@ -297,7 +292,7 @@ func TestContactIsRevealedOnlyAfterAcceptance(t *testing.T) {
 		query string
 	}{{anna, "direction=outgoing"}, {boris, "direction=incoming"}} {
 		page := f.list(t, view.who, view.query)
-		if len(page.Items) != 1 || page.Items[0].CounterpartContact != nil {
+		if len(page.Items) != 1 || page.Items[0].ChatAvailable || page.Items[0].CounterpartContact != nil {
 			t.Fatalf("pending request seen by %s reveals a contact: %+v", view.query, page.Items)
 		}
 	}
@@ -310,17 +305,17 @@ func TestContactIsRevealedOnlyAfterAcceptance(t *testing.T) {
 	expect(t, rec, http.StatusOK, "")
 	accepted := decode[api.ContactRequest](t, rec)
 	if accepted.Status != api.Accepted || accepted.RespondedAt == nil ||
-		accepted.CounterpartContact == nil || accepted.CounterpartContact.Value != "anna_ch" {
-		t.Fatalf("accept response = %+v, want Anna's contact", accepted)
+		!accepted.ChatAvailable || accepted.CounterpartContact != nil {
+		t.Fatalf("accept response = %+v, want chat available and no contact", accepted)
 	}
 
 	outgoing := f.list(t, anna, "direction=outgoing").Items
-	if len(outgoing) != 1 || outgoing[0].CounterpartContact == nil || outgoing[0].CounterpartContact.Value != "boris_ch" {
-		t.Errorf("sender does not see the recipient's contact after acceptance: %+v", outgoing)
+	if len(outgoing) != 1 || !outgoing[0].ChatAvailable || outgoing[0].CounterpartContact != nil {
+		t.Errorf("sender should see chat available and no contact: %+v", outgoing)
 	}
 	incoming := f.list(t, boris, "direction=incoming").Items
-	if len(incoming) != 1 || incoming[0].CounterpartContact == nil || incoming[0].CounterpartContact.Value != "anna_ch" {
-		t.Errorf("recipient does not see the sender's contact: %+v", incoming)
+	if len(incoming) != 1 || !incoming[0].ChatAvailable || incoming[0].CounterpartContact != nil {
+		t.Errorf("recipient should see chat available and no contact: %+v", incoming)
 	}
 
 	for _, q := range []string{"direction=incoming", "direction=outgoing"} {
@@ -356,15 +351,20 @@ func TestDeclinedRequestRevealsNothing(t *testing.T) {
 	expect(t, f.send(t, anna, boris), http.StatusConflict, "request_exists")
 }
 
-func TestAcceptRequiresOwnContact(t *testing.T) {
+func TestBothParticipantsCanStartChatWithoutContacts(t *testing.T) {
 	f := newDBFixture(t, 20)
-	anna := f.withContact(t, "anna_ch")
-	noContact := f.person(t)
-	id := decode[api.ContactRequest](t, f.send(t, anna, noContact)).Id.String()
-
-	expect(t, f.answer(t, noContact, id, "accept"), http.StatusConflict, "contact_required")
-	if items := f.list(t, noContact, "direction=incoming").Items; items[0].Status != api.Pending {
-		t.Errorf("a failed accept changed the request: %+v", items[0])
+	sender, recipient := f.person(t), f.person(t)
+	created := f.send(t, sender, recipient)
+	expect(t, created, http.StatusCreated, "")
+	id := decode[api.ContactRequest](t, created).Id.String()
+	accepted := f.answer(t, recipient, id, "accept")
+	expect(t, accepted, http.StatusOK, "")
+	if got := decode[api.ContactRequest](t, accepted); !got.ChatAvailable || got.CounterpartContact != nil {
+		t.Fatalf("accepted request = %+v, want chat available and no contact", got)
+	}
+	for _, participant := range []person{sender, recipient} {
+		_, chat := f.doAs(participant.token, http.MethodGet, "/v1/contact-requests/"+id+"/messages", "")
+		expect(t, chat, http.StatusOK, "")
 	}
 }
 

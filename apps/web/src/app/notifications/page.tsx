@@ -34,7 +34,7 @@ function Notifications() {
       <ul className="stack activity-list" aria-label="Уведомления">
         {items.map((item) => {
           const href =
-            item.kind === 'chat_message'
+            item.kind === 'chat_message' || item.kind === 'request_accepted'
               ? `/requests/${item.request_id}/chat`
               : {
                   pathname: '/requests',

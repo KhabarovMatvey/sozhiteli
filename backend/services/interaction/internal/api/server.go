@@ -54,7 +54,6 @@ const (
 )
 
 var (
-	errContactRequired = problem.Conflict("contact_required", "set your own contact first: the exchange is always mutual")
 	errRequestNotFound = problem.NotFound("contact_request_not_found", "no such contact request")
 )
 
@@ -137,13 +136,6 @@ func (s *Server) CreateContactRequest(ctx context.Context, request CreateContact
 		if err := q.LockPair(ctx, store.LockPairParams{UserA: senderID.String(), UserB: recipientID.String()}); err != nil {
 			return fmt.Errorf("lock pair: %w", err)
 		}
-		hasContact, err := q.ContactExists(ctx, senderID)
-		if err != nil {
-			return fmt.Errorf("check contact: %w", err)
-		}
-		if !hasContact {
-			return errContactRequired
-		}
 		blocked, err := q.BlockExistsBetween(ctx, store.BlockExistsBetweenParams{UserA: senderID, UserB: recipientID})
 		if err != nil {
 			return fmt.Errorf("check block: %w", err)
@@ -190,7 +182,7 @@ func (s *Server) CreateContactRequest(ctx context.Context, request CreateContact
 }
 
 // ListContactRequests lists the caller's incoming or outgoing requests, newest
-// first. The counterpart's contact is present only in accepted ones.
+// first. Accepted requests advertise chat access while the pair is not blocked.
 func (s *Server) ListContactRequests(ctx context.Context, request ListContactRequestsRequestObject) (ListContactRequestsResponseObject, error) {
 	userID, err := auth.UserID(ctx)
 	if err != nil {
@@ -253,8 +245,7 @@ func (s *Server) ListContactRequests(ctx context.Context, request ListContactReq
 	return ListContactRequests200JSONResponse{Items: items, NextCursor: next}, nil
 }
 
-// AcceptContactRequest accepts an incoming request: both participants see
-// each other's contact from now on.
+// AcceptContactRequest opens a chat for both participants of an incoming request.
 func (s *Server) AcceptContactRequest(ctx context.Context, request AcceptContactRequestRequestObject) (AcceptContactRequestResponseObject, error) {
 	result, err := s.respond(ctx, request.RequestId, Accepted)
 	if err != nil {
@@ -309,16 +300,6 @@ func (s *Server) respond(ctx context.Context, requestID uuid.UUID, status Contac
 
 	var result ContactRequest
 	err = s.inTx(ctx, func(q *store.Queries) error {
-		if status == Accepted {
-			hasContact, err := q.ContactExists(ctx, recipientID)
-			if err != nil {
-				return fmt.Errorf("check contact: %w", err)
-			}
-			if !hasContact {
-				return errContactRequired
-			}
-		}
-
 		pair, err := q.GetRequestForParticipant(ctx, store.GetRequestForParticipantParams{ID: requestID, UserID: recipientID})
 		if errors.Is(err, pgx.ErrNoRows) || err == nil && pair.RecipientID != recipientID {
 			return errRequestNotFound
@@ -343,18 +324,7 @@ func (s *Server) respond(ctx context.Context, requestID uuid.UUID, status Contac
 		if status != Accepted {
 			return notify(ctx, q, updated.SenderID, requestID, NotifyRequestDeclined)
 		}
-		if err := notify(ctx, q, updated.SenderID, requestID, NotifyRequestAccepted); err != nil {
-			return err
-		}
-		contact, err := q.GetContact(ctx, updated.SenderID)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil // cannot happen: sending requires a contact, and it cannot be deleted
-		}
-		if err != nil {
-			return fmt.Errorf("load sender contact: %w", err)
-		}
-		result.CounterpartContact = &Contact{Kind: ContactKind(contact.Kind), Value: contact.Value}
-		return nil
+		return notify(ctx, q, updated.SenderID, requestID, NotifyRequestAccepted)
 	})
 	return result, err
 }

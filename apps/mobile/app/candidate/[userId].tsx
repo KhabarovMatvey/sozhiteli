@@ -1,16 +1,9 @@
 import type { InteractionSchemas, MatchingSchemas, Problem } from '@sozhiteli/api-client';
-import {
-  contactLabel,
-  contactUrl,
-  fieldErrors,
-  networkProblem,
-  optionLabel,
-  questionTitle,
-} from '@sozhiteli/api-client';
+import { fieldErrors, networkProblem, optionLabel, questionTitle } from '@sozhiteli/api-client';
 import { useProfilePhotos } from '@sozhiteli/api-client/profile-photo';
 import { Stack, router, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { BackHandler, Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { SafetyActions } from '@/components/safety-actions';
@@ -135,41 +128,14 @@ function ContactExchange({ detail, blocked, photo }: { detail: Detail; blocked: 
     router.navigate({ pathname: '/requests', params: { direction, counterpart_id: userId } });
   }
 
-  if (blocked) return <Note>Вы заблокировали этого человека. Запросы и контакты недоступны.</Note>;
+  if (blocked) return <Note>Вы заблокировали этого человека. Запросы и переписка недоступны.</Note>;
 
-  const contact = request?.status === 'accepted' ? request.counterpart_contact : undefined;
-  const requestProblem = problem && (
-    <ErrorBox problem={problem}>
-      {problem.code === 'contact_required' && (
-        <Button
-          title="Указать контакт"
-          onPress={() => {
-            setStage('details');
-            router.navigate('/contact');
-          }}
-        />
-      )}
-    </ErrorBox>
-  );
+  const requestProblem = problem && <ErrorBox problem={problem} />;
 
   return (
     <Panel>
       {request === undefined && !problem && <Loading />}
-      {contact && (
-        <Note kind="ok">
-          <T bold size={17}>
-            Можно знакомиться
-          </T>
-          <Text
-            accessibilityRole="link"
-            style={{ color: t.accent, fontSize: 16, fontWeight: '700' }}
-            onPress={() => void Linking.openURL(contactUrl(contact))}
-          >
-            {contactLabel(contact)}
-          </Text>
-        </Note>
-      )}
-      {contact && request && (
+      {request?.chat_available && (
         <Button
           primary
           title="Открыть чат"
@@ -198,7 +164,7 @@ function ContactExchange({ detail, blocked, photo }: { detail: Detail; blocked: 
             }}
           />
           <T muted size={13}>
-            Контакты и чат откроются, когда кандидат примет запрос.
+            Чат откроется, когда кандидат примет запрос.
           </T>
         </>
       )}
@@ -229,7 +195,7 @@ function ContactExchange({ detail, blocked, photo }: { detail: Detail; blocked: 
                   </Panel>
                   <Field
                     label="Сообщение к запросу"
-                    hint="Необязательно. Контакты откроются после согласия."
+                    hint="Необязательно. Чат откроется после принятия запроса."
                     placeholder="Привет! У нас похожие условия поиска."
                     multiline
                     maxLength={500}

@@ -33,7 +33,6 @@ export function Header() {
     { href: '/chats', label: 'Чаты' },
     { href: '/notifications', label: 'Уведомления', count: unread },
     { href: '/profile', label: 'Моя анкета' },
-    { href: '/contact', label: 'Контакт' },
     { href: '/settings', label: 'Настройки' },
     ...(auth.isAdmin ? [{ href: '/admin', label: 'Администрирование' }] : []),
   ];

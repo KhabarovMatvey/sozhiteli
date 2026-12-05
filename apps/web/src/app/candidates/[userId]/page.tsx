@@ -4,8 +4,8 @@ import {
   type InteractionSchemas,
   type MatchingSchemas,
   type Problem,
-  contactLabel,
-  contactUrl,
+  fieldErrors,
+  networkProblem,
   formatBudget,
   formatRub,
   optionLabel,
@@ -15,7 +15,7 @@ import {
 } from '@sozhiteli/api-client';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 
 import { Avatar } from '@/components/avatar';
 import { RoomGallery } from '@/components/room-gallery';
@@ -64,7 +64,7 @@ function Mark({ result }: { result: Habit['result'] }) {
   );
 }
 
-/** Состояние обмена контактами и кнопка запроса - правая панель. */
+/** Состояние запроса на знакомство и переход в чат. */
 function ContactPanel({
   detail,
   blocked,
@@ -81,6 +81,8 @@ function ContactPanel({
   const [request, setRequest] = useState<ContactRequest | null | undefined>(undefined);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [sending, setSending] = useState(false);
+  const [composing, setComposing] = useState(false);
+  const [introduction, setIntroduction] = useState('');
   const favorites = useFavorites();
   const saved = favorites.ids?.has(userId) ?? false;
 
@@ -115,18 +117,26 @@ function ContactPanel({
     };
   }, [api, userId, blocked]);
 
-  async function send() {
+  async function send(event: FormEvent) {
+    event.preventDefault();
     setSending(true);
     setProblem(null);
-    const { data, error } = await api.interaction.POST('/v1/contact-requests', {
-      body: { recipient_id: userId },
-    });
-    setSending(false);
-    if (data) setRequest(data);
-    else setProblem(error ?? null);
+    try {
+      const { data, error } = await api.interaction.POST('/v1/contact-requests', {
+        body: { recipient_id: userId, introduction: introduction.trim() || undefined },
+      });
+      if (data) {
+        setRequest(data);
+        setComposing(false);
+      } else setProblem(error ?? networkProblem);
+    } catch {
+      setProblem(networkProblem);
+    } finally {
+      setSending(false);
+    }
   }
 
-  const contact = request?.status === 'accepted' ? request.counterpart_contact : undefined;
+  const introductionError = fieldErrors(problem).introduction;
 
   return (
     <aside className="panel sticky stack">
@@ -146,51 +156,65 @@ function ContactPanel({
       )}
 
       {request === undefined && !problem && <Loading />}
-      {blocked && <p className="info">Вы заблокировали этого человека: запросы и контакты недоступны.</p>}
-      {!blocked && contact && (
-        <>
-          <p className="success">Вы обменялись контактами</p>
-          <a className="contact-link" href={contactUrl(contact)} target="_blank" rel="noopener noreferrer">
-            {contactLabel(contact)}
-          </a>
-          {request && (
-            <Link className="btn btn-accent btn-block" href={`/requests/${request.id}/chat`}>
-              Открыть чат
-            </Link>
-          )}
-        </>
+      {blocked && <p className="info">Вы заблокировали этого человека. Запросы и переписка недоступны.</p>}
+      {!blocked && request?.chat_available && (
+        <Link className="btn btn-accent btn-block" href={`/requests/${request.id}/chat`}>
+          Открыть чат
+        </Link>
       )}
       {!blocked && request?.status === 'pending' && request.direction === 'outgoing' && (
-        <p className="info">Запрос отправлен. Контакт появится здесь, когда кандидат его примет.</p>
+        <p className="info">Запрос отправлен. Чат откроется после принятия.</p>
       )}
       {!blocked && request?.status === 'pending' && request.direction === 'incoming' && (
         <>
           <p className="info">Этот человек уже прислал вам запрос.</p>
-          <Link href="/requests" className="btn btn-accent btn-block">
+          <Link
+            href={`/requests?direction=incoming&counterpart_id=${userId}`}
+            className="btn btn-accent btn-block"
+          >
             Ответить на запрос
           </Link>
         </>
       )}
       {!blocked && request?.status === 'declined' && <p className="muted">Запрос отклонён.</p>}
-      {!blocked && request === null && (
-        <>
+      {!blocked && request === null && !composing && (
+        <button type="button" className="btn btn-primary btn-lg btn-block" onClick={() => setComposing(true)}>
+          Предложить знакомство
+        </button>
+      )}
+      {!blocked && request === null && composing && (
+        <form className="stack stack-tight" onSubmit={(event) => void send(event)}>
+          <label className="field">
+            <span className="label">Приветствие (необязательно)</span>
+            <textarea
+              className="input"
+              rows={3}
+              maxLength={500}
+              placeholder="Привет! У нас похожие условия поиска."
+              value={introduction}
+              readOnly={sending}
+              onChange={(event) => setIntroduction(event.target.value)}
+              aria-invalid={Boolean(introductionError)}
+            />
+            {introductionError && <span className="field-error">{introductionError}</span>}
+          </label>
+          <p className="small muted">Чат откроется, когда кандидат примет запрос.</p>
+          <button type="submit" className="btn btn-primary" disabled={sending}>
+            {sending ? 'Отправляем…' : 'Отправить запрос'}
+          </button>
           <button
             type="button"
-            className="btn btn-primary btn-lg btn-block"
+            className="btn btn-ghost"
             disabled={sending}
-            onClick={() => void send()}
+            onClick={() => setComposing(false)}
           >
-            {sending ? 'Отправляем…' : 'Запросить контакт'}
+            Отмена
           </button>
-          <p className="small muted">
-            Кандидат увидит ваш контакт, только если примет запрос. Тогда и вы увидите его контакт.
-          </p>
-        </>
+        </form>
       )}
-      {problem && (
+      {problem && !introductionError && (
         <div className="alert" role="alert">
           <p>{problemMessage(problem)}</p>
-          {problem.code === 'contact_required' && <Link href="/contact">Указать контакт →</Link>}
         </div>
       )}
       {canBlock && <SafetyActions userId={userId} blocked={blocked} onBlockedChange={onBlockedChange} />}

@@ -28,7 +28,7 @@ export function PushNavigation() {
           const { request_id, kind } = response.notification.request.content.data ?? {};
           notifications.clearLastNotificationResponse();
           if (
-            kind === 'chat_message' &&
+            (kind === 'chat_message' || kind === 'request_accepted') &&
             typeof request_id === 'string' &&
             /^[0-9a-f-]{36}$/i.test(request_id)
           ) {

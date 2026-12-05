@@ -90,14 +90,12 @@ SELECT r.id,
        r.created_at,
        r.responded_at,
        (CASE WHEN blocked.value THEN '' ELSE r.introduction END)::text AS introduction,
-       c.kind  AS counterpart_kind,
-       c.value AS counterpart_value
+       (r.status = 'accepted' AND NOT blocked.value)::boolean AS chat_available
 FROM contact_request r
          CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1
                     FROM user_block b
                     WHERE (b.blocker_id = r.sender_id AND b.blocked_id = r.recipient_id)
                        OR (b.blocker_id = r.recipient_id AND b.blocked_id = r.sender_id)) AS value) blocked
-         LEFT JOIN contact c ON c.user_id = r.sender_id AND r.status = 'accepted' AND NOT blocked.value
 WHERE r.recipient_id = $1
   AND r.status <> 'cancelled'
   AND ($2::uuid IS NULL OR r.sender_id = $2::uuid)
@@ -115,19 +113,16 @@ type ListIncomingParams struct {
 }
 
 type ListIncomingRow struct {
-	ID               uuid.UUID
-	CounterpartID    uuid.UUID
-	Status           string
-	CreatedAt        time.Time
-	RespondedAt      pgtype.Timestamptz
-	Introduction     string
-	CounterpartKind  pgtype.Text
-	CounterpartValue pgtype.Text
+	ID            uuid.UUID
+	CounterpartID uuid.UUID
+	Status        string
+	CreatedAt     time.Time
+	RespondedAt   pgtype.Timestamptz
+	Introduction  string
+	ChatAvailable bool
 }
 
-// Входящие: собеседник - отправитель. Контакт собеседника присоединяется в
-// том же запросе и только для принятых запросов. Для первой страницы курсор -
-// дата в далёком будущем.
+// Входящие: собеседник - отправитель. Для первой страницы курсор - дата в далёком будущем.
 func (q *Queries) ListIncoming(ctx context.Context, arg ListIncomingParams) ([]ListIncomingRow, error) {
 	rows, err := q.db.Query(ctx, listIncoming,
 		arg.UserID,
@@ -150,8 +145,7 @@ func (q *Queries) ListIncoming(ctx context.Context, arg ListIncomingParams) ([]L
 			&i.CreatedAt,
 			&i.RespondedAt,
 			&i.Introduction,
-			&i.CounterpartKind,
-			&i.CounterpartValue,
+			&i.ChatAvailable,
 		); err != nil {
 			return nil, err
 		}
@@ -170,14 +164,12 @@ SELECT r.id,
        r.created_at,
        r.responded_at,
        (CASE WHEN blocked.value THEN '' ELSE r.introduction END)::text AS introduction,
-       c.kind  AS counterpart_kind,
-       c.value AS counterpart_value
+       (r.status = 'accepted' AND NOT blocked.value)::boolean AS chat_available
 FROM contact_request r
          CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1
                     FROM user_block b
                     WHERE (b.blocker_id = r.sender_id AND b.blocked_id = r.recipient_id)
                        OR (b.blocker_id = r.recipient_id AND b.blocked_id = r.sender_id)) AS value) blocked
-         LEFT JOIN contact c ON c.user_id = r.recipient_id AND r.status = 'accepted' AND NOT blocked.value
 WHERE r.sender_id = $1
   AND ($2::uuid IS NULL OR r.recipient_id = $2::uuid)
   AND (r.created_at, r.id) < ($3::timestamptz, $4::uuid)
@@ -194,14 +186,13 @@ type ListOutgoingParams struct {
 }
 
 type ListOutgoingRow struct {
-	ID               uuid.UUID
-	CounterpartID    uuid.UUID
-	Status           string
-	CreatedAt        time.Time
-	RespondedAt      pgtype.Timestamptz
-	Introduction     string
-	CounterpartKind  pgtype.Text
-	CounterpartValue pgtype.Text
+	ID            uuid.UUID
+	CounterpartID uuid.UUID
+	Status        string
+	CreatedAt     time.Time
+	RespondedAt   pgtype.Timestamptz
+	Introduction  string
+	ChatAvailable bool
 }
 
 // Исходящие: собеседник - получатель. Правила те же, что у ListIncoming.
@@ -227,8 +218,7 @@ func (q *Queries) ListOutgoing(ctx context.Context, arg ListOutgoingParams) ([]L
 			&i.CreatedAt,
 			&i.RespondedAt,
 			&i.Introduction,
-			&i.CounterpartKind,
-			&i.CounterpartValue,
+			&i.ChatAvailable,
 		); err != nil {
 			return nil, err
 		}
@@ -293,9 +283,8 @@ type LockPairParams struct {
 	UserB string
 }
 
-// Запросы на обмен контактами. Правило раскрытия
-// контакта - ADR-0005 в README.md: контакт собеседника виден только в запросе со
-// статусом accepted и только двум его участникам.
+// Запросы на знакомство. Принятый запрос открывает чат, пока между его
+// участниками нет блокировки.
 // Сериализует операции над одной парой пользователей до конца транзакции:
 // без этого два встречных запроса могли бы создаться одновременно.
 func (q *Queries) LockPair(ctx context.Context, arg LockPairParams) error {

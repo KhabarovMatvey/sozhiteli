@@ -222,15 +222,14 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * Запросы на контакт текущего пользователя
+     * Запросы на знакомство текущего пользователя
      * @description Сортировка - по убыванию времени создания.
      */
     get: operations['listContactRequests'];
     put?: never;
     /**
-     * Отправить запрос на обмен контактами
-     * @description Коды ошибок 409: contact_required - у отправителя не указан контакт;
-     *     request_exists - запрос этому пользователю уже отправлен;
+     * Отправить запрос на знакомство
+     * @description Коды ошибок 409: request_exists - запрос этому пользователю уже отправлен;
      *     reverse_request_exists - этот пользователь уже прислал запрос, его нужно
      *     принять или отклонить.
      *     Код 422 self_request - запрос самому себе.
@@ -253,9 +252,8 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Принять входящий запрос и обменяться контактами
-     * @description Доступно только получателю запроса. Код 409 contact_required - у
-     *     получателя не указан контакт; already_responded - на запрос уже ответили.
+     * Принять входящий запрос и открыть чат
+     * @description Доступно только получателю запроса. Код 409 already_responded - на запрос уже ответили.
      */
     post: operations['acceptContactRequest'];
     delete?: never;
@@ -613,6 +611,8 @@ export interface components {
        */
       counterpart_id: string;
       status: components['schemas']['ContactRequestStatus'];
+      /** @description Чат доступен после принятия запроса до блокировки одного из участников. */
+      chat_available: boolean;
       /** Format: date-time */
       created_at: string;
       /**
@@ -620,6 +620,10 @@ export interface components {
        * @description Присутствует, когда status не pending
        */
       responded_at?: string;
+      /**
+       * @deprecated
+       * @description Устаревшее поле, больше не возвращается.
+       */
       counterpart_contact?: components['schemas']['Contact'];
       /** @description Приветствие из запроса. Пустые приветствия и приветствия при блокировке не возвращаются. */
       introduction?: string;
@@ -1291,7 +1295,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Запрос принят, counterpart_contact заполнен */
+      /** @description Запрос принят, чат доступен обоим участникам */
       200: {
         headers: {
           [name: string]: unknown;

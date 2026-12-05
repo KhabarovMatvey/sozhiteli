@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
 import { RequireAuth } from '@/components/require-auth';
@@ -86,7 +87,10 @@ export default function Settings() {
           <h1>Настройки</h1>
         </div>
         <PushSettings />
-        <div className="mt-16">
+        <div className="row mt-16">
+          <Link className="btn" href="/contact">
+            Внешний контакт
+          </Link>
           <a className="btn" href="/downloads/sozhiteli-android.apk" download="uzhivemsya-android.apk">
             Скачать для Android
           </a>

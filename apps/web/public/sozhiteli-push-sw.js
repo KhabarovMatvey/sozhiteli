@@ -9,7 +9,8 @@ self.addEventListener('push', (event) => {
     typeof alert.request_id === 'string' && /^[0-9a-f-]{36}$/i.test(alert.request_id)
       ? alert.request_id
       : undefined;
-  const path = id && alert.kind === 'chat_message' ? `/requests/${id}/chat` : '/notifications';
+  const opensChat = alert.kind === 'chat_message' || alert.kind === 'request_accepted';
+  const path = id && opensChat ? `/requests/${id}/chat` : '/notifications';
   event.waitUntil(
     self.registration.showNotification('Уживемся', {
       body: typeof alert.body === 'string' ? alert.body : 'У вас новое уведомление.',

@@ -1,3 +1,4 @@
+import { contactUrl, networkProblem, type Problem } from '@sozhiteli/api-client';
 import { presentChatMessages, useActivityNames, useConversation } from '@sozhiteli/api-client/activity';
 import { useProfilePhotos } from '@sozhiteli/api-client/profile-photo';
 import { Redirect, Stack, router, useIsFocused, useLocalSearchParams } from 'expo-router';
@@ -7,6 +8,7 @@ import {
   ActivityIndicator,
   FlatList,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -14,8 +16,10 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AgreementEditor } from '@/components/agreement-editor';
+import { SafetyActions } from '@/components/safety-actions';
 import { Avatar, Button, ErrorBox, Loading, Screen, T, useTheme } from '@/components/ui';
 import { useApi } from '@/lib/api';
 import { useAppActive } from '@/lib/app-active';
@@ -34,6 +38,10 @@ function Chat({ requestId }: { requestId: string }) {
   const names = useActivityNames(api.matching, counterpart ? [counterpart] : []);
   const name = (counterpart && names[counterpart]) || 'Собеседник';
   const [draft, setDraft] = useState('');
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [agreementOpen, setAgreementOpen] = useState(false);
+  const [contactLoading, setContactLoading] = useState(false);
+  const [contactProblem, setContactProblem] = useState<Problem | null>(null);
   const [awayFromLatest, setAwayFromLatest] = useState(false);
   const list = useRef<FlatList<Row>>(null);
   const theme = useTheme();
@@ -47,6 +55,22 @@ function Chat({ requestId }: { requestId: string }) {
     if (await chat.send(draft)) {
       setDraft('');
       scrollToLatest();
+    }
+  }
+
+  async function prepareContact() {
+    setContactLoading(true);
+    setContactProblem(null);
+    try {
+      const { data, error } = await api.interaction.GET('/v1/me/contact');
+      if (data) {
+        setDraft(contactUrl(data));
+        setToolsOpen(false);
+      } else setContactProblem(error ?? networkProblem);
+    } catch {
+      setContactProblem(networkProblem);
+    } finally {
+      setContactLoading(false);
     }
   }
 
@@ -90,8 +114,52 @@ function Chat({ requestId }: { requestId: string }) {
               </Text>
             </View>
           ),
+          headerRight: () => <Button title="Действия" onPress={() => setToolsOpen(true)} />,
         }}
       />
+      <Modal visible={toolsOpen} animationType="slide" onRequestClose={() => setToolsOpen(false)}>
+        <SafeAreaView style={[styles.screen, { backgroundColor: theme.surface }]}>
+          <Screen>
+            <Button title="Вернуться в чат" onPress={() => setToolsOpen(false)} />
+            <Button
+              title="Анкета"
+              onPress={() => {
+                setToolsOpen(false);
+                router.push({ pathname: '/candidate/[userId]', params: { userId: counterpart } });
+              }}
+            />
+            <Button
+              title={agreementOpen ? 'Скрыть договорённости' : 'Договорённости'}
+              onPress={() => setAgreementOpen(!agreementOpen)}
+            />
+            {agreementOpen && <AgreementEditor requestId={requestId} />}
+            <Button
+              title="Добавить контакт в сообщение"
+              disabled={contactLoading || chat.sending || Boolean(draft.trim())}
+              onPress={() => void prepareContact()}
+            />
+            {contactProblem?.code === 'contact_not_found' ? (
+              <Button
+                title="Сохранить внешний контакт"
+                onPress={() => {
+                  setToolsOpen(false);
+                  router.push('/contact');
+                }}
+              />
+            ) : (
+              contactProblem && <ErrorBox problem={contactProblem} />
+            )}
+            <SafetyActions
+              userId={counterpart}
+              blocked={false}
+              onBlockedChange={() => {
+                setToolsOpen(false);
+                router.replace('/chats');
+              }}
+            />
+          </Screen>
+        </SafeAreaView>
+      </Modal>
       <View style={[styles.screen, { backgroundColor: theme.chatBackground }]}>
         <FlatList
           ref={list}
@@ -186,7 +254,7 @@ function Chat({ requestId }: { requestId: string }) {
             placeholderTextColor={theme.muted}
             multiline
             maxLength={2000}
-            editable={!chat.sending}
+            editable={!chat.sending && !contactLoading}
             onChangeText={setDraft}
             value={draft}
             style={[styles.input, { backgroundColor: theme.soft, color: theme.text }]}

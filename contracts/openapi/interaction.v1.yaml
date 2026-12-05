@@ -4,15 +4,14 @@ info:
   version: 1.0.0
   description: |
     Публичный API сервиса Interaction. Владеет приватным контактом пользователя
-    и запросами на обмен контактами.
+    и запросами на знакомство.
 
-    Правило раскрытия (ADR-0005 в README.md): контакт другого человека виден только в
-    запросе со статусом accepted и только двум его участникам. Отправка запроса
-    означает согласие отправителя показать свой контакт получателю, если тот
-    примет запрос.
+    Принятый запрос открывает личный чат для двух участников. Указывать внешний
+    контакт для отправки или принятия запроса не требуется. Сохранённый внешний
+    контакт доступен только владельцу, который может поделиться им в сообщении.
 
     Блокировка в любую сторону запрещает новые запросы между двумя людьми,
-    закрывает ожидающие и скрывает уже раскрытые контакты. Жалобы
+    закрывает ожидающие и прекращает доступ к переписке. Жалобы
     рассматривает администратор вручную.
 
     Правила контракта: README.md, раздел «API».
@@ -27,7 +26,7 @@ tags:
   - name: contact
     description: Собственный контакт текущего пользователя
   - name: contact-requests
-    description: Запросы на обмен контактами
+    description: Запросы на знакомство
   - name: safety
     description: Блокировки и жалобы на пользователей
   - name: favorites
@@ -413,7 +412,7 @@ paths:
     get:
       tags: [contact-requests]
       operationId: listContactRequests
-      summary: Запросы на контакт текущего пользователя
+      summary: Запросы на знакомство текущего пользователя
       description: Сортировка - по убыванию времени создания.
       x-implementation-status: implemented
       parameters:
@@ -461,10 +460,9 @@ paths:
     post:
       tags: [contact-requests]
       operationId: createContactRequest
-      summary: Отправить запрос на обмен контактами
+      summary: Отправить запрос на знакомство
       description: |
-        Коды ошибок 409: contact_required - у отправителя не указан контакт;
-        request_exists - запрос этому пользователю уже отправлен;
+        Коды ошибок 409: request_exists - запрос этому пользователю уже отправлен;
         reverse_request_exists - этот пользователь уже прислал запрос, его нужно
         принять или отклонить.
         Код 422 self_request - запрос самому себе.
@@ -499,16 +497,15 @@ paths:
     post:
       tags: [contact-requests]
       operationId: acceptContactRequest
-      summary: Принять входящий запрос и обменяться контактами
+      summary: Принять входящий запрос и открыть чат
       description: |
-        Доступно только получателю запроса. Код 409 contact_required - у
-        получателя не указан контакт; already_responded - на запрос уже ответили.
+        Доступно только получателю запроса. Код 409 already_responded - на запрос уже ответили.
       x-implementation-status: implemented
       parameters:
         - $ref: '#/components/parameters/RequestId'
       responses:
         '200':
-          description: Запрос принят, counterpart_contact заполнен
+          description: Запрос принят, чат доступен обоим участникам
           content:
             application/json:
               schema:
@@ -1194,7 +1191,7 @@ components:
           description: Необязательное приветствие для получателя запроса. Ссылки и контактные данные запрещены.
     ContactRequest:
       type: object
-      required: [id, direction, counterpart_id, status, created_at]
+      required: [id, direction, counterpart_id, status, created_at, chat_available]
       properties:
         id:
           type: string
@@ -1207,6 +1204,9 @@ components:
           description: Второй участник запроса
         status:
           $ref: '#/components/schemas/ContactRequestStatus'
+        chat_available:
+          type: boolean
+          description: Чат доступен после принятия запроса до блокировки одного из участников.
         created_at:
           type: string
           format: date-time
@@ -1215,7 +1215,10 @@ components:
           format: date-time
           description: Присутствует, когда status не pending
         counterpart_contact:
-          $ref: '#/components/schemas/Contact'
+          allOf:
+            - $ref: '#/components/schemas/Contact'
+          deprecated: true
+          description: Устаревшее поле, больше не возвращается.
         introduction:
           type: string
           maxLength: 500

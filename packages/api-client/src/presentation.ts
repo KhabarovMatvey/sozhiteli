@@ -33,7 +33,7 @@ const problemMessages: Record<string, string> = {
   report_exists: 'Вы уже пожаловались на этого человека, жалоба рассматривается.',
   report_not_found: 'Жалоба не найдена.',
   already_resolved: 'Жалоба уже рассмотрена.',
-  not_accepted: 'Сначала нужно принять запрос на контакт.',
+  not_accepted: 'Сначала нужно принять запрос на знакомство.',
   invalid_message: 'Введите текст сообщения.',
   message_exists: 'Это сообщение уже отправлено. Измените текст перед повторной отправкой.',
   favorite_limit: 'В избранном уже 200 человек. Уберите кого-нибудь.',
@@ -99,7 +99,7 @@ export function problemMessage(problem: Problem | null | undefined): string {
 const fieldMessages: Record<string, string> = {
   out_of_range: 'Недопустимое значение или длина.',
   contact_not_allowed:
-    'Здесь нельзя указывать контакты, ссылки и телефоны: обменяться контактами можно через запрос.',
+    'Уберите контакты, ссылки и телефоны. Ими можно поделиться в чате после принятия запроса.',
   too_young: 'Сервис доступен с 18 лет.',
   less_than_min: 'Верхняя граница не может быть меньше нижней.',
   before_from: 'Дата «по» раньше даты «с».',

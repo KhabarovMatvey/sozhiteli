@@ -3,7 +3,7 @@
 /**
  * Защита от нежелательных контактов на карточке человека: жалоба
  * администратору и блокировка. Блокировка запрещает запросы в обе стороны и
- * скрывает уже открытые контакты; жалобу рассматривают вручную.
+ * закрывает чат; жалобу рассматривают вручную.
  */
 import { type InteractionSchemas, type Problem, problemMessage, reportReasons } from '@sozhiteli/api-client';
 import { type FormEvent, useState } from 'react';
@@ -114,10 +114,7 @@ export function SafetyActions({
 
       {mode === 'confirm-block' && (
         <div className="stack stack-tight">
-          <p className="small">
-            Вы больше не сможете обмениваться запросами, а открытые контакты скроются у обоих. Человек не
-            узнает о блокировке.
-          </p>
+          <p className="small">Чат закроется для обоих, новые запросы между вами станут недоступны.</p>
           <div className="row">
             <button
               type="button"

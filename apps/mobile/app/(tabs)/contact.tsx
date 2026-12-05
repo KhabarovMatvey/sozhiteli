@@ -56,7 +56,7 @@ export default function ContactScreen() {
   return (
     <Screen>
       <Panel title="Контакт для связи">
-        <Note>Ваш контакт увидят только те, с кем вы договорились обменяться контактами.</Note>
+        <Note>Сохранённый контакт можно добавить в сообщение в чате.</Note>
         <Choice
           label="Как с вами связаться"
           options={[

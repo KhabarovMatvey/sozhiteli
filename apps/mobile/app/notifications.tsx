@@ -39,7 +39,7 @@ function Notifications() {
             title="Открыть"
             onPress={() => {
               if (!item.read) void markRead(item.id);
-              if (item.kind === 'chat_message') {
+              if (item.kind === 'chat_message' || item.kind === 'request_accepted') {
                 router.push({ pathname: '/chat/[requestId]', params: { requestId: item.request_id } });
               } else {
                 router.push({

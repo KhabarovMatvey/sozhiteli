@@ -1,9 +1,9 @@
 import type { InteractionSchemas, MatchingSchemas, Problem } from '@sozhiteli/api-client';
-import { contactLabel, contactUrl, formatDate, networkProblem } from '@sozhiteli/api-client';
+import { formatDate, networkProblem } from '@sozhiteli/api-client';
 import { useProfilePhotos } from '@sozhiteli/api-client/profile-photo';
 import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
   Avatar,
@@ -31,7 +31,7 @@ type Card = MatchingSchemas['CandidateCard'];
 
 const statusChips: Record<ContactRequest['status'], [string, ChipTone]> = {
   pending: ['ждёт ответа', 'mid'],
-  accepted: ['контакты открыты', 'good'],
+  accepted: ['принят', 'good'],
   declined: ['отклонён', 'low'],
   cancelled: ['отозван', 'none'],
 };
@@ -121,8 +121,11 @@ function RequestsList({
     const path = `/v1/contact-requests/{request_id}/${action}` as const;
     try {
       const { data, error } = await api.interaction.POST(path, { params: { path: { request_id: id } } });
-      if (data) setItems((prev) => prev.map((r) => (r.id === id ? data : r)));
-      else setActionProblem(error ?? networkProblem);
+      if (data) {
+        setItems((prev) => prev.map((r) => (r.id === id ? data : r)));
+        if (action === 'accept' && data.chat_available)
+          router.push({ pathname: '/chat/[requestId]', params: { requestId: id } });
+      } else setActionProblem(error ?? networkProblem);
     } catch {
       setActionProblem(networkProblem);
     } finally {
@@ -144,7 +147,7 @@ function RequestsList({
         <T bold size={18}>
           Входящих запросов пока нет
         </T>
-        <T muted>Когда кто-то захочет обменяться с вами контактами, запрос появится здесь.</T>
+        <T muted>Когда кто-то предложит познакомиться, запрос появится здесь.</T>
       </Note>
     ) : (
       <>
@@ -152,7 +155,7 @@ function RequestsList({
           <T bold size={18}>
             Вы ещё никому не писали
           </T>
-          <T muted>Найдите подходящего человека и запросите контакт на странице его анкеты.</T>
+          <T muted>Предложите знакомство на странице анкеты подходящего человека.</T>
         </Note>
         <Button primary title="Смотреть кандидатов" onPress={() => router.navigate('/candidates')} />
       </>
@@ -161,16 +164,9 @@ function RequestsList({
 
   return (
     <View style={{ gap: 12 }}>
-      {actionProblem && (
-        <ErrorBox problem={actionProblem}>
-          {actionProblem.code === 'contact_required' && (
-            <Button title="Указать контакт" onPress={() => router.navigate('/contact')} />
-          )}
-        </ErrorBox>
-      )}
+      {actionProblem && <ErrorBox problem={actionProblem} />}
       {visible.map((r) => {
         const card = cards[r.counterpart_id];
-        const contact = r.status === 'accepted' ? r.counterpart_contact : undefined;
         const [statusText, statusTone] = statusChips[r.status];
         return (
           <Panel key={r.id}>
@@ -223,30 +219,20 @@ function RequestsList({
                 onPress={() => void answer(r.id, 'cancel')}
               />
             )}
-            {contact && (
+            {r.chat_available && (
               <Button
                 primary
                 title="Открыть чат"
                 onPress={() => router.push({ pathname: '/chat/[requestId]', params: { requestId: r.id } })}
               />
             )}
-            {contact && (
-              <Note kind="ok">
-                <Text
-                  style={{ color: t.accent, fontSize: 16, fontWeight: '700' }}
-                  onPress={() => void Linking.openURL(contactUrl(contact))}
-                >
-                  {contactLabel(contact)}
-                </Text>
-              </Note>
-            )}
-            {contact && (
+            {r.chat_available && (
               <Button
                 title={openAgreement === r.id ? 'Скрыть договорённости' : 'Договорённости'}
                 onPress={() => setOpenAgreement(openAgreement === r.id ? null : r.id)}
               />
             )}
-            {contact && openAgreement === r.id && <AgreementEditor requestId={r.id} />}
+            {r.chat_available && openAgreement === r.id && <AgreementEditor requestId={r.id} />}
             {r.status === 'pending' && direction === 'incoming' && (
               <View style={styles.actions}>
                 <View style={styles.action}>
@@ -259,7 +245,7 @@ function RequestsList({
                 <View style={styles.action}>
                   <Button
                     success
-                    title="Принять"
+                    title="Принять и открыть чат"
                     disabled={busy !== null || loading}
                     onPress={() => void answer(r.id, 'accept')}
                   />

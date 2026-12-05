@@ -1,19 +1,23 @@
 'use client';
 
+import { contactUrl, networkProblem, type Problem } from '@sozhiteli/api-client';
 import { presentChatMessages, useActivityNames, useConversation } from '@sozhiteli/api-client/activity';
 import { useProfilePhotos } from '@sozhiteli/api-client/profile-photo';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { useLayoutEffect, useRef, useState } from 'react';
 
+import { AgreementEditor } from '@/components/agreement-editor';
 import { Avatar } from '@/components/avatar';
 import { RequireAuth } from '@/components/require-auth';
+import { SafetyActions } from '@/components/safety-actions';
 import { ErrorMessage, Loading } from '@/components/states';
 import { useApi } from '@/lib/api';
 import { usePageVisible } from '@/lib/visibility';
 
 function Chat({ requestId }: { requestId: string }) {
   const api = useApi();
+  const router = useRouter();
   const visible = usePageVisible();
   const chat = useConversation(api.interaction, requestId, visible);
   const counterpart = chat.unavailable ? undefined : chat.counterpart;
@@ -21,10 +25,15 @@ function Chat({ requestId }: { requestId: string }) {
   const names = useActivityNames(api.matching, counterpart ? [counterpart] : []);
   const name = (counterpart && names[counterpart]) || 'Собеседник';
   const [draft, setDraft] = useState('');
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [agreementOpen, setAgreementOpen] = useState(false);
+  const [contactLoading, setContactLoading] = useState(false);
+  const [contactProblem, setContactProblem] = useState<Problem | null>(null);
   const [awayFromLatest, setAwayFromLatest] = useState(false);
   const log = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
   const form = useRef<HTMLFormElement>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
 
   useLayoutEffect(() => {
     if (log.current && atEnd.current) log.current.scrollTop = log.current.scrollHeight;
@@ -36,6 +45,23 @@ function Chat({ requestId }: { requestId: string }) {
     setAwayFromLatest(false);
   }
 
+  async function prepareContact() {
+    setContactLoading(true);
+    setContactProblem(null);
+    try {
+      const { data, error } = await api.interaction.GET('/v1/me/contact');
+      if (data) {
+        setDraft(contactUrl(data));
+        setToolsOpen(false);
+        composer.current?.focus();
+      } else setContactProblem(error ?? networkProblem);
+    } catch {
+      setContactProblem(networkProblem);
+    } finally {
+      setContactLoading(false);
+    }
+  }
+
   return (
     <section className="conversation" aria-label="Чат">
       <header className="chat-header">
@@ -44,6 +70,17 @@ function Chat({ requestId }: { requestId: string }) {
         </Link>
         {counterpart && <Avatar id={counterpart} name={name} photo={photos[counterpart]} />}
         <h1>{counterpart ? name : 'Чат'}</h1>
+        {counterpart && (
+          <button
+            className="btn btn-small chat-tools-button"
+            type="button"
+            aria-expanded={toolsOpen}
+            aria-controls="chat-tools"
+            onClick={() => setToolsOpen(!toolsOpen)}
+          >
+            {toolsOpen ? 'Свернуть' : 'Действия'}
+          </button>
+        )}
       </header>
       {!counterpart ? (
         <div className="chat-state">
@@ -59,6 +96,43 @@ function Chat({ requestId }: { requestId: string }) {
         </div>
       ) : (
         <>
+          {toolsOpen && (
+            <div className="chat-tools stack" id="chat-tools">
+              <div className="row">
+                <Link className="btn btn-small" href={`/candidates/${counterpart}`}>
+                  Анкета
+                </Link>
+                <button
+                  className="btn btn-small"
+                  type="button"
+                  onClick={() => setAgreementOpen(!agreementOpen)}
+                >
+                  {agreementOpen ? 'Скрыть договорённости' : 'Договорённости'}
+                </button>
+                <button
+                  className="btn btn-small"
+                  type="button"
+                  disabled={contactLoading || chat.sending || Boolean(draft.trim())}
+                  onClick={() => void prepareContact()}
+                >
+                  Добавить контакт в сообщение
+                </button>
+              </div>
+              {contactProblem?.code === 'contact_not_found' ? (
+                <p className="small muted">
+                  Можно вписать ссылку в сообщение или <Link href="/contact">сохранить контакт</Link>.
+                </p>
+              ) : (
+                contactProblem && <ErrorMessage problem={contactProblem} />
+              )}
+              {agreementOpen && <AgreementEditor requestId={requestId} />}
+              <SafetyActions
+                userId={counterpart}
+                blocked={false}
+                onBlockedChange={() => router.replace('/chats')}
+              />
+            </div>
+          )}
           <div className="chat-history">
             <div
               className="chat-log"
@@ -139,12 +213,13 @@ function Chat({ requestId }: { requestId: string }) {
             {chat.sendProblem && <ErrorMessage problem={chat.sendProblem} />}
             <div className="chat-compose-row">
               <textarea
+                ref={composer}
                 aria-label="Сообщение"
                 placeholder="Сообщение"
                 rows={1}
                 maxLength={2000}
                 value={draft}
-                readOnly={chat.sending}
+                readOnly={chat.sending || contactLoading}
                 onChange={(event) => setDraft(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {

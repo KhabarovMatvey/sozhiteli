@@ -70,12 +70,13 @@ function ContactScreen() {
   return (
     <>
       <div className="page-head">
-        <h1>Контакт для связи</h1>
+        <h1>Внешний контакт</h1>
       </div>
       <form onSubmit={submit} className="stack">
         <section className="panel form-section">
           <p className="info">
-            Ваш контакт увидят только те, с кем вы договорились обменяться контактами.
+            Сохраните ссылку, если хотите добавлять её в сообщения в чате. Контакт отправляется только по
+            вашему выбору.
           </p>
           <div className="field">
             <span className="label">Где с вами связаться</span>

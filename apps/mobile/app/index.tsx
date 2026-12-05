@@ -9,7 +9,7 @@ import { useAuth } from '@/lib/auth';
 const steps = [
   ['Расскажите о себе', 'Укажите условия поиска и бытовые привычки.'],
   ['Сравните ожидания', 'Посмотрите совпадения и темы для обсуждения.'],
-  ['Договоритесь об общении', 'Контакты и чат откроются после взаимного согласия.'],
+  ['Договоритесь об общении', 'Когда кандидат примет запрос, откроется чат.'],
 ];
 
 export default function WelcomeScreen() {
@@ -111,12 +111,7 @@ export default function WelcomeScreen() {
         </View>
       </Screen>
       <View style={[styles.bottom, { backgroundColor: t.surface, borderColor: t.line }]}>
-        <Button
-          primary
-          title="Найти соседа"
-          disabled={signingIn}
-          onPress={() => void start('/candidates')}
-        />
+        <Button primary title="Найти соседа" disabled={signingIn} onPress={() => void start('/candidates')} />
       </View>
     </SafeAreaView>
   );

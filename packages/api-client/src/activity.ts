@@ -66,7 +66,7 @@ export function useChatInbox(api: Interaction, active: boolean) {
 }
 
 export const notificationLabels: Record<Notification['kind'], string> = {
-  request_received: 'Новый запрос на контакт',
+  request_received: 'Новый запрос на знакомство',
   request_accepted: 'Ваш запрос приняли',
   request_declined: 'Ваш запрос отклонили',
   agreement_updated: 'Обновились договорённости',
