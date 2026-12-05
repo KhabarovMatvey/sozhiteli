@@ -185,7 +185,7 @@ async function main() {
   if (!role) {
     await api('/roles', {
       method: 'POST',
-      json: { name: adminRoleName, description: 'Встроенная админка: чтение. Назначается явно.' },
+      json: { name: adminRoleName, description: 'Встроенная админка. Назначается явно.' },
       label: 'Создание роли администратора',
     });
     role = await api(`/roles/${adminRoleName}`);
@@ -217,7 +217,7 @@ async function main() {
   const readerConfig = {
     ...(reader || {}),
     clientId: readerClientId,
-    name: 'Profile: чтение пользователей для встроенной админки',
+    name: 'Profile: управление аккаунтами для встроенной админки',
     enabled: true,
     publicClient: false,
     clientAuthenticatorType: 'client-secret',
@@ -230,21 +230,23 @@ async function main() {
   await api(`/clients${reader ? `/${reader.id}` : ''}`, {
     method: reader ? 'PUT' : 'POST',
     json: readerConfig,
-    label: 'Настройка клиента чтения пользователей',
+    label: 'Настройка служебного клиента админки',
   });
   reader = await findClient(readerClientId);
   const serviceAccount = await api(`/clients/${reader.id}/service-account-user`);
   const management = await findClient('realm-management');
-  const viewUsers = await api(`/clients/${management.id}/roles/view-users`);
+  const allowedGrants = ['view-users', 'manage-users'];
   const currentGrants = await api(`/users/${serviceAccount.id}/role-mappings/clients/${management.id}`);
-  const excessGrants = currentGrants.filter((grant) => grant.name !== 'view-users');
-  if (excessGrants.length) {
+  if (currentGrants.some((grant) => !allowedGrants.includes(grant.name))) {
     fail('У profile-admin-reader есть лишние роли realm-management. Уберите их вручную перед настройкой.');
   }
+  const userRoles = await Promise.all(
+    allowedGrants.map((role) => api(`/clients/${management.id}/roles/${role}`)),
+  );
   await api(`/users/${serviceAccount.id}/role-mappings/clients/${management.id}`, {
     method: 'POST',
-    json: [viewUsers],
-    label: 'Выдача только view-users служебному клиенту',
+    json: userRoles,
+    label: 'Выдача прав на управление аккаунтами служебному клиенту',
   });
 
   const userCreated = !user;

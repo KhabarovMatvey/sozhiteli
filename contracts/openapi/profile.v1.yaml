@@ -213,6 +213,79 @@ paths:
           $ref: '#/components/responses/Error'
         default:
           $ref: '#/components/responses/Error'
+    post:
+      tags: [admin]
+      operationId: createAdminUser
+      summary: Создать учётную запись
+      description: Только роль sozhiteli-admin. Почта используется как логин. Пользователь меняет временный пароль при первом входе.
+      x-implementation-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminCreateUserInput'
+      responses:
+        '201':
+          description: Аккаунт создан
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Учётная запись с такой почтой уже существует (account_exists)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Keycloak отклонил адрес или временный пароль (account_creation_rejected)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/admin/users/{user_id}:
+    delete:
+      tags: [admin]
+      operationId: deleteAdminUser
+      summary: Удалить учётную запись и анкету пользователя
+      description: Только роль sozhiteli-admin. Удаление собственного или служебного аккаунта запрещено. Повторный запрос завершает удаление, если аккаунт уже отсутствует в Keycloak.
+      x-implementation-status: implemented
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Учётная запись и анкета отсутствуют
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/admin/database:
     get:
       tags: [admin]
@@ -745,6 +818,22 @@ components:
           minLength: 4
           maxLength: 61440
           description: Нормализованный JPEG в стандартном Base64 без префикса data URL.
+    AdminCreateUserInput:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 256
+          writeOnly: true
+          description: Временный пароль для первого входа
     AdminUser:
       type: object
       additionalProperties: false

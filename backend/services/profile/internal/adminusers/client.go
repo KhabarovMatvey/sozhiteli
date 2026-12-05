@@ -1,14 +1,15 @@
-// Package adminusers reads the account directory through the Keycloak Admin
-// REST API. It never accesses credential, session or database endpoints.
+// Package adminusers manages accounts through the Keycloak Admin REST API.
 package adminusers
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/url"
+	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -17,11 +18,14 @@ import (
 )
 
 var (
-	errUnavailable = errors.New("identity directory unavailable")
-	errNotFound    = errors.New("identity directory entry not found")
+	errUnavailable     = errors.New("identity directory unavailable")
+	errNotFound        = errors.New("identity directory entry not found")
+	ErrAccountExists   = errors.New("account already exists")
+	ErrAccountRejected = errors.New("identity directory rejected the new account")
+	ErrServiceAccount  = errors.New("service account cannot be deleted")
 )
 
-// Config contains server-only credentials for a client with view-users rights.
+// Config contains server-only credentials for a client with user-directory rights.
 type Config struct {
 	BaseURL      string
 	Realm        string
@@ -67,7 +71,7 @@ type Page struct {
 	Total int64
 }
 
-// Client performs only token acquisition and the two allowed directory GETs.
+// Client uses a fixed set of account endpoints in the configured realm.
 type Client struct {
 	config Config
 	http   *http.Client
@@ -144,7 +148,7 @@ func (c *Client) List(ctx context.Context, first, max int, search string) (Page,
 		users = append(users, User{
 			ID: id, Username: row.Username, Email: row.Email, Enabled: row.Enabled,
 			EmailVerified: row.EmailVerified, CreatedAt: createdAt,
-			ServiceAccount: row.ServiceAccountClient != "" || strings.HasPrefix(row.Username, "service-account-"),
+			ServiceAccount: isServiceAccount(row.ServiceAccountClient, row.Username, row.Email),
 		})
 	}
 	return Page{Users: users, Total: total}, nil
@@ -173,6 +177,127 @@ func (c *Client) Exists(ctx context.Context, id uuid.UUID) (bool, error) {
 		return false, errUnavailable
 	}
 	return user.ID == id.String(), nil
+}
+
+// Create provisions an enabled user with the realm's default roles and a
+// temporary password. The response is limited to the created user's ID.
+func (c *Client) Create(ctx context.Context, email, password string) (uuid.UUID, error) {
+	if c == nil {
+		return uuid.Nil, errUnavailable
+	}
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	token, err := c.token(ctx)
+	if err != nil {
+		return uuid.Nil, errUnavailable
+	}
+
+	type credential struct {
+		Type      string `json:"type"`
+		Value     string `json:"value"`
+		Temporary bool   `json:"temporary"`
+	}
+	body, err := json.Marshal(struct {
+		Username      string       `json:"username"`
+		Email         string       `json:"email"`
+		Enabled       bool         `json:"enabled"`
+		EmailVerified bool         `json:"emailVerified"`
+		Credentials   []credential `json:"credentials"`
+	}{
+		Username: email, Email: email, Enabled: true,
+		Credentials: []credential{{Type: "password", Value: password, Temporary: true}},
+	})
+	if err != nil {
+		return uuid.Nil, errUnavailable
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.adminBase()+"/users", bytes.NewReader(body))
+	if err != nil {
+		return uuid.Nil, errUnavailable
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	response, err := c.http.Do(req)
+	if err != nil {
+		return uuid.Nil, errUnavailable
+	}
+	defer func() { _ = response.Body.Close() }()
+
+	switch response.StatusCode {
+	case http.StatusCreated:
+		location, err := response.Location()
+		if err != nil {
+			return uuid.Nil, errUnavailable
+		}
+		id, err := uuid.Parse(path.Base(location.Path))
+		if err != nil || id == uuid.Nil {
+			return uuid.Nil, errUnavailable
+		}
+		return id, nil
+	case http.StatusConflict:
+		return uuid.Nil, ErrAccountExists
+	case http.StatusBadRequest:
+		return uuid.Nil, ErrAccountRejected
+	default:
+		return uuid.Nil, errUnavailable
+	}
+}
+
+// Delete checks the target before removing it and succeeds if it is already absent.
+// The boolean reports whether this call removed the Keycloak account.
+func (c *Client) Delete(ctx context.Context, id uuid.UUID) (bool, error) {
+	if c == nil {
+		return false, errUnavailable
+	}
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	token, err := c.token(ctx)
+	if err != nil {
+		return false, errUnavailable
+	}
+
+	endpoint := c.adminBase() + "/users/" + id.String()
+	var user struct {
+		ID                   string `json:"id"`
+		Username             string `json:"username"`
+		Email                string `json:"email"`
+		ServiceAccountClient string `json:"serviceAccountClientId"`
+	}
+	err = c.get(ctx, endpoint, token, &user, 64*1024)
+	switch {
+	case errors.Is(err, errNotFound):
+		return false, nil
+	case err != nil || user.ID != id.String():
+		return false, errUnavailable
+	case isServiceAccount(user.ServiceAccountClient, user.Username, user.Email):
+		return false, ErrServiceAccount
+	case user.Username == "":
+		return false, errUnavailable
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, endpoint, nil)
+	if err != nil {
+		return false, errUnavailable
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	response, err := c.http.Do(req)
+	if err != nil {
+		return false, errUnavailable
+	}
+	defer func() { _ = response.Body.Close() }()
+	switch response.StatusCode {
+	case http.StatusNoContent:
+		return true, nil
+	case http.StatusNotFound:
+		return false, nil
+	default:
+		return false, errUnavailable
+	}
+}
+
+func isServiceAccount(clientID, username, email string) bool {
+	// Keycloak can omit the service client field from user representations.
+	// In this realm the username of a regular account is its email address.
+	return clientID != "" || (strings.HasPrefix(username, "service-account-") && !strings.EqualFold(username, email))
 }
 
 // token exchanges the server-only secret for a short-lived access token. The

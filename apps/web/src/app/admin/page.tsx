@@ -346,12 +346,89 @@ function ReportsPanel({
   );
 }
 
-function UsersPanel({ revision, onEdit }: { revision: number; onEdit: (userId: string) => void }) {
+function CreateAccountForm({
+  onCreated,
+  onCancel,
+}: {
+  onCreated: (email: string) => void;
+  onCancel: () => void;
+}) {
   const api = useApi();
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<Problem | null>(null);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const email = String(form.get('email')).trim().toLowerCase();
+    setBusy(true);
+    setProblem(null);
+    try {
+      const { data, error } = await api.profile.POST('/v1/admin/users', {
+        body: { email, password: String(form.get('password')) },
+      });
+      if (data) onCreated(email);
+      else setProblem(error ?? networkProblem);
+    } catch {
+      setProblem(networkProblem);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="panel stack" onSubmit={(event) => void submit(event)}>
+      <h3>Новый аккаунт</h3>
+      <label className="admin-search-field">
+        <span>Почта для входа</span>
+        <input name="email" type="email" autoComplete="off" maxLength={254} required disabled={busy} />
+      </label>
+      <label className="admin-search-field">
+        <span>Временный пароль</span>
+        <input
+          name="password"
+          type="password"
+          autoComplete="new-password"
+          minLength={8}
+          maxLength={256}
+          required
+          disabled={busy}
+          aria-describedby="admin-new-password-hint"
+        />
+        <span className="small muted" id="admin-new-password-hint">
+          От 8 символов. Пользователь сменит пароль при первом входе.
+        </span>
+      </label>
+      {problem && <ErrorMessage problem={problem} />}
+      <div className="admin-row-actions">
+        <button type="submit" className="btn btn-primary" disabled={busy}>
+          {busy ? 'Создаём…' : 'Создать'}
+        </button>
+        <button type="button" className="btn btn-ghost" onClick={onCancel} disabled={busy}>
+          Отмена
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function UsersPanel({
+  revision,
+  onEdit,
+  onChanged,
+}: {
+  revision: number;
+  onEdit: (userId: string) => void;
+  onChanged: () => void;
+}) {
+  const api = useApi();
+  const { userId } = useAuth();
   const [draft, setDraft] = useState('');
   const [search, setSearch] = useState('');
   const [cursor, setCursor] = useState<string | undefined>();
   const [history, setHistory] = useState<(string | undefined)[]>([]);
+  const [creating, setCreating] = useState(false);
+  const [notice, setNotice] = useState('');
   const load = useCallback(
     () =>
       api.profile.GET('/v1/admin/users', {
@@ -376,15 +453,47 @@ function UsersPanel({ revision, onEdit }: { revision: number; onEdit: (userId: s
       setHistory(history.slice(0, -1));
     }
   }
+
+  function created(email: string) {
+    setCreating(false);
+    setDraft(email);
+    setSearch(email);
+    setCursor(undefined);
+    setHistory([]);
+    setNotice('Аккаунт создан.');
+    onChanged();
+  }
+
+  async function deleteAccount(id: string): Promise<Problem | null> {
+    try {
+      const { error, response } = await api.profile.DELETE('/v1/admin/users/{user_id}', {
+        params: { path: { user_id: id } },
+      });
+      if (!response.ok) return error ?? networkProblem;
+      setCursor(undefined);
+      setHistory([]);
+      setNotice('Аккаунт удалён.');
+      onChanged();
+      return null;
+    } catch {
+      return networkProblem;
+    }
+  }
+
   return (
     <section className="panel stack">
       <div className="page-head">
         <div>
           <h2>Пользователи</h2>
-          <p className="muted small">Учётные записи из Keycloak; наличие анкеты не требуется.</p>
         </div>
-        {state.data && <span className="admin-status">Найдено: {state.data.total}</span>}
+        {!creating && (
+          <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
+            Создать аккаунт
+          </button>
+        )}
       </div>
+      {creating && <CreateAccountForm onCreated={created} onCancel={() => setCreating(false)} />}
+      <div role="status">{notice}</div>
       <form className="admin-search" onSubmit={find}>
         <label className="admin-search-field">
           <span className="small muted">Почта или имя пользователя</span>
@@ -399,6 +508,7 @@ function UsersPanel({ revision, onEdit }: { revision: number; onEdit: (userId: s
         <button className="btn btn-primary" type="submit">
           Найти
         </button>
+        {state.data && <span className="admin-status">Найдено: {state.data.total}</span>}
       </form>
       {state.loading ? (
         <Loading />
@@ -455,9 +565,18 @@ function UsersPanel({ revision, onEdit }: { revision: number; onEdit: (userId: s
                       </td>
                       <td>
                         {user.service_account ? null : (
-                          <button type="button" className="btn btn-ghost" onClick={() => onEdit(user.id)}>
-                            {user.has_profile ? 'Открыть анкету' : 'Создать анкету'}
-                          </button>
+                          <div className="admin-row-actions">
+                            <button type="button" className="btn btn-ghost" onClick={() => onEdit(user.id)}>
+                              {user.has_profile ? 'Открыть анкету' : 'Создать анкету'}
+                            </button>
+                            {user.id !== userId && (
+                              <DeleteButton
+                                label="Удалить аккаунт"
+                                confirmation={`Удалить аккаунт ${user.username}? Анкета и фотографии будут удалены, вход станет недоступен.`}
+                                onConfirm={() => deleteAccount(user.id)}
+                              />
+                            )}
+                          </div>
                         )}
                       </td>
                     </tr>
@@ -633,20 +752,28 @@ function useDeleteProfile() {
 }
 
 /** Удаление в два шага: сначала подтверждение, и только потом запрос. */
-function DeleteButton({ onConfirm }: { onConfirm: () => Promise<Problem | null> }) {
+function DeleteButton({
+  onConfirm,
+  label = 'Удалить',
+  confirmation = 'Удалить анкету? Восстановить её будет нельзя.',
+}: {
+  onConfirm: () => Promise<Problem | null>;
+  label?: string;
+  confirmation?: string;
+}) {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   if (!asking) {
     return (
       <button type="button" className="btn btn-ghost admin-danger" onClick={() => setAsking(true)}>
-        Удалить
+        {label}
       </button>
     );
   }
   return (
     <div className="admin-confirm">
-      <span className="small">Удалить анкету? Восстановить её будет нельзя.</span>
+      <span className="small">{confirmation}</span>
       <button
         type="button"
         className="btn admin-danger-solid"
@@ -959,7 +1086,11 @@ function Dashboard() {
               />
             </>
           ) : tab === 'users' ? (
-            <UsersPanel revision={revision} onEdit={setEditing} />
+            <UsersPanel
+              revision={revision}
+              onEdit={setEditing}
+              onChanged={() => setRevision((value) => value + 1)}
+            />
           ) : tab === 'profiles' ? (
             <ProfilesPanel
               revision={revision}

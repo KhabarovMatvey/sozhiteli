@@ -27,11 +27,12 @@ import (
 // AdminRole is never a default realm role or a role of the public OIDC client.
 const AdminRole = "sozhiteli-admin"
 
-// AdminUserDirectory is read-only and intentionally accepts no arbitrary URLs,
-// Keycloak paths or user mutations.
+// AdminUserDirectory is the configured identity provider for account operations.
 type AdminUserDirectory interface {
 	List(context.Context, int, int, string) (adminusers.Page, error)
 	Exists(context.Context, uuid.UUID) (bool, error)
+	Create(context.Context, string, string) (uuid.UUID, error)
+	Delete(context.Context, uuid.UUID) (bool, error)
 }
 
 // WithAdminUsers adds optional directory access without changing callers that
@@ -41,19 +42,17 @@ func (s *Server) WithAdminUsers(directory AdminUserDirectory) *Server {
 	return s
 }
 
-// WithAuditLog records every administrative change to a profile. Entries carry
-// the operation, the administrator and the affected user identifier only: never
-// profile values, contacts or tokens.
+// WithAuditLog records administrative changes using only the operation and IDs.
 func (s *Server) WithAuditLog(logger *slog.Logger) *Server {
 	s.audit = logger
 	return s
 }
 
-func (s *Server) recordAdminChange(ctx context.Context, action string, admin, target uuid.UUID) {
+func (s *Server) recordAdminChange(ctx context.Context, resource, action string, admin, target uuid.UUID) {
 	if s.audit == nil {
 		return
 	}
-	s.audit.InfoContext(ctx, "admin profile change",
+	s.audit.InfoContext(ctx, "admin "+resource+" change",
 		"action", action, "admin_user_id", admin.String(), "target_user_id", target.String())
 }
 

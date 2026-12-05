@@ -13,6 +13,18 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const deleteAccountProfile = `-- name: DeleteAccountProfile :one
+SELECT profile_delete_account($1::uuid)::bigint
+`
+
+// Предотвращает восстановление анкеты оставшимся токеном удалённого аккаунта.
+func (q *Queries) DeleteAccountProfile(ctx context.Context, userID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, deleteAccountProfile, userID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const deleteProfile = `-- name: DeleteProfile :execrows
 DELETE FROM profile
 WHERE user_id = $1

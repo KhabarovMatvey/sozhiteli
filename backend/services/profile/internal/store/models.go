@@ -17,6 +17,10 @@ type City struct {
 	Region string
 }
 
+type DeletedAccount struct {
+	UserID uuid.UUID
+}
+
 type Profile struct {
 	UserID               uuid.UUID
 	DisplayName          string

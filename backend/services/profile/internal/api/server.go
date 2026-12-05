@@ -160,6 +160,10 @@ func (s *Server) saveProfile(ctx context.Context, userID uuid.UUID, body Profile
 		// The city was removed between the check and the write.
 		return Profile{}, problem.Validation(unknownCity())
 	}
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.ConstraintName == "profile_account_active" {
+		return Profile{}, problem.Forbidden()
+	}
 	if err != nil {
 		return Profile{}, fmt.Errorf("save profile: %w", err)
 	}

@@ -39,6 +39,66 @@ func TestAdminOperationsRejectOrdinaryUsersBeforeDataAccess(t *testing.T) {
 	}
 }
 
+func TestAdminAccountWritesCheckAccessBeforeContactingDirectory(t *testing.T) {
+	f := newFixture(t, nil)
+	body := `{"email":"new@example.test","password":"temporary-password"}`
+	for _, operation := range []struct {
+		method, target, body string
+	}{
+		{http.MethodPost, "/v1/admin/users", body},
+		{http.MethodDelete, "/v1/admin/users/" + userID, ""},
+	} {
+		for _, caller := range []struct {
+			token string
+			want  int
+		}{
+			{"", http.StatusUnauthorized},
+			{f.token, http.StatusForbidden},
+		} {
+			req, rec := f.do(operation.method, operation.target, caller.token, operation.body)
+			if rec.Code != caller.want {
+				t.Fatalf("%s: status=%d want=%d", operation.method, rec.Code, caller.want)
+			}
+			openapitest.AssertResponse(t, f.spec, req, rec)
+		}
+	}
+
+	// A self-delete is rejected even with administrator privileges and no directory.
+	_, rec := f.do(http.MethodDelete, "/v1/admin/users/"+userID, adminToken(f), "")
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("self-delete status=%d", rec.Code)
+	}
+}
+
+func TestAdminCreateAccountReturnsSafeContractResponses(t *testing.T) {
+	const password = "temporary-password"
+	id := uuid.MustParse(userID)
+	for _, tc := range []struct {
+		err    error
+		status int
+	}{
+		{nil, http.StatusCreated},
+		{adminusers.ErrAccountExists, http.StatusConflict},
+		{adminusers.ErrAccountRejected, http.StatusUnprocessableEntity},
+		{errors.New("upstream error with " + password), http.StatusServiceUnavailable},
+	} {
+		directory := &directoryStub{create: func(email, temporaryPassword string) (uuid.UUID, error) {
+			if email != "new@example.test" || temporaryPassword != password {
+				t.Error("unexpected account inputs")
+			}
+			return id, tc.err
+		}}
+		f := withDirectory(t, newFixture(t, nil), directory)
+		req, rec := f.do(http.MethodPost, "/v1/admin/users", adminToken(f),
+			`{"email":"NEW@example.test","password":"`+password+`"}`)
+		if rec.Code != tc.status || rec.Header().Get("Cache-Control") != "no-store" ||
+			strings.Contains(rec.Body.String(), password) {
+			t.Fatalf("expected status %d and a safe response, got %d", tc.status, rec.Code)
+		}
+		openapitest.AssertResponse(t, f.spec, req, rec)
+	}
+}
+
 func TestAdminValidationRejectsBadPaginationBeforeDatabase(t *testing.T) {
 	f := newFixture(t, nil)
 	token := adminToken(f)
@@ -74,6 +134,8 @@ type directoryStub struct {
 	calls  int
 	list   func(int, int, string) (adminusers.Page, error)
 	exists func(uuid.UUID) (bool, error)
+	create func(string, string) (uuid.UUID, error)
+	delete func(uuid.UUID) (bool, error)
 }
 
 func (d *directoryStub) List(_ context.Context, first, limit int, search string) (adminusers.Page, error) {
@@ -86,6 +148,14 @@ func (d *directoryStub) Exists(_ context.Context, id uuid.UUID) (bool, error) {
 		return false, errors.New("unexpected directory lookup")
 	}
 	return d.exists(id)
+}
+
+func (d *directoryStub) Create(_ context.Context, email, password string) (uuid.UUID, error) {
+	return d.create(email, password)
+}
+
+func (d *directoryStub) Delete(_ context.Context, id uuid.UUID) (bool, error) {
+	return d.delete(id)
 }
 
 func withDirectory(t *testing.T, f fixture, directory api.AdminUserDirectory) fixture {

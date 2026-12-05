@@ -128,7 +128,7 @@ func (s *Server) PutAdminProfile(ctx context.Context, request PutAdminProfileReq
 	if err != nil {
 		return nil, err
 	}
-	s.recordAdminChange(ctx, action, admin, request.UserId)
+	s.recordAdminChange(ctx, "profile", action, admin, request.UserId)
 	return PutAdminProfile200JSONResponse(profile), nil
 }
 
@@ -150,6 +150,6 @@ func (s *Server) DeleteAdminProfile(ctx context.Context, request DeleteAdminProf
 	if deleted == 0 {
 		return nil, problem.NotFound("profile_not_found", "profile has not been created yet")
 	}
-	s.recordAdminChange(ctx, "delete", admin, request.UserId)
+	s.recordAdminChange(ctx, "profile", "delete", admin, request.UserId)
 	return DeleteAdminProfile204Response{}, nil
 }
