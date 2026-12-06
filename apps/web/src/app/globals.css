@@ -503,6 +503,8 @@ textarea.input {
 .tile-photo {
   position: absolute;
   inset: 0;
+  object-fit: contain;
+  background: var(--surface-muted);
 }
 
 .profile-photo-editor {
@@ -515,6 +517,27 @@ textarea.input {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.profile-photo-crop {
+  display: block;
+  width: min(100%, 16rem);
+  height: auto;
+  border-radius: var(--radius-m);
+  background: var(--surface-muted);
+  cursor: grab;
+  touch-action: none;
+}
+
+.profile-photo-crop:active {
+  cursor: grabbing;
+}
+
+.profile-photo-zoom {
+  display: grid;
+  gap: 4px;
+  width: min(100%, 16rem);
+  accent-color: var(--primary);
 }
 
 .avatar-initials {

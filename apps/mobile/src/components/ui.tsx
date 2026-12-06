@@ -4,16 +4,19 @@ import {
   formatAge,
   formatBudget,
   formatDate,
+  formatRublesInput,
   initials,
   matchLabel,
   matchTone,
   problemMessage,
   profilePhotoUri,
+  readRublesInput,
+  rublesCaret,
   shortDay,
   formatRub,
   placeCosts,
 } from '@sozhiteli/api-client';
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode, type Ref } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -273,13 +276,15 @@ export function Field({
   label,
   error,
   hint,
+  inputRef,
   ...input
-}: TextInputProps & { label: string; error?: string; hint?: string }) {
+}: TextInputProps & { label: string; error?: string; hint?: string; inputRef?: Ref<TextInput> }) {
   const t = useTheme();
   return (
     <View style={styles.field}>
       <T bold>{label}</T>
       <TextInput
+        ref={inputRef}
         accessibilityLabel={label}
         placeholderTextColor={t.muted}
         {...input}
@@ -297,6 +302,59 @@ export function Field({
       )}
       {error && <Text style={{ color: t.bad }}>{error}</Text>}
     </View>
+  );
+}
+
+export function RublesField({
+  value,
+  onChangeText,
+  ...props
+}: Pick<Parameters<typeof Field>[0], 'label' | 'error'> & {
+  value: string;
+  onChangeText: (digits: string) => void;
+}) {
+  const inputRef = useRef<TextInput>(null);
+  const selection = useRef({ start: 0, end: 0 });
+  const nextCaret = useRef<number | null>(null);
+  const formatted = formatRublesInput(value);
+
+  useLayoutEffect(() => {
+    if (nextCaret.current === null) return;
+    inputRef.current?.setSelection(nextCaret.current, nextCaret.current);
+    nextCaret.current = null;
+  }, [value]);
+
+  return (
+    <Field
+      {...props}
+      inputRef={inputRef}
+      value={formatted}
+      keyboardType="number-pad"
+      onSelectionChange={(event) => {
+        selection.current = event.nativeEvent.selection;
+      }}
+      onChangeText={(text) => {
+        let digits = readRublesInput(text);
+        if (digits === undefined) return;
+        const { start, end } = selection.current;
+        const suffix = formatted.slice(end);
+        let position = text.endsWith(suffix) ? text.length - suffix.length : text.length;
+        if (digits === value && text.length === formatted.length - 1 && start === end) {
+          // Backspace can land on a separator inserted by formatting.
+          const digit = text.slice(0, position).replace(/\D/g, '').length - 1;
+          if (digit >= 0) {
+            digits = value.slice(0, digit) + value.slice(digit + 1);
+            position = Math.max(0, position - 1);
+          }
+        }
+        if (digits === value) return;
+        nextCaret.current = rublesCaret(
+          formatRublesInput(digits),
+          text.slice(0, position).replace(/\D/g, '').length,
+        );
+        onChangeText(digits);
+      }}
+    />
   );
 }
 

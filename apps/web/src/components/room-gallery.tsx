@@ -6,7 +6,7 @@ import { useRef, useState } from 'react';
 
 import { ProfileImage } from './avatar';
 import { useApi } from '@/lib/api';
-import { preparePhoto } from '@/lib/prepare-photo';
+import { prepareRoomPhoto } from '@/lib/prepare-photo';
 
 type Reason = (typeof roomPhotoReasons)[number][0];
 
@@ -27,7 +27,7 @@ export function RoomGallery({ owner }: { owner: string }) {
     setBusy(true);
     setError(undefined);
     try {
-      setDraft(await preparePhoto(file, false));
+      setDraft(await prepareRoomPhoto(file));
     } catch {
       setError(unreadablePhotoMessage);
     } finally {

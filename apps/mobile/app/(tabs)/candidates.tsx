@@ -21,6 +21,7 @@ import {
   Note,
   PageTitle,
   Panel,
+  RublesField,
   Screen,
   T,
 } from '@/components/ui';
@@ -57,17 +58,13 @@ function Filters({
           maxLength={50}
           onChangeText={(district) => setDraft({ ...draft, district })}
         />
-        <Field
+        <RublesField
           label="Бюджет от, ₽"
-          keyboardType="number-pad"
-          maxLength={7}
           value={draft.budget_min}
           onChangeText={(budget_min) => setDraft({ ...draft, budget_min })}
         />
-        <Field
+        <RublesField
           label="Бюджет до, ₽"
-          keyboardType="number-pad"
-          maxLength={7}
           value={draft.budget_max}
           onChangeText={(budget_max) => setDraft({ ...draft, budget_max })}
         />

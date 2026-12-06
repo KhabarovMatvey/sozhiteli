@@ -12,6 +12,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import type { City, Questionnaire } from '@/lib/reference';
 
 import { CityPicker } from './city-picker';
+import { RublesInput } from './rubles-input';
 import { ErrorMessage } from './states';
 
 type Profile = ProfileSchemas['Profile'];
@@ -347,15 +348,12 @@ export function ProfileForm({
                 <label className="label" htmlFor="rent">
                   Аренда за место, ₽ в месяц
                 </label>
-                <input
+                <RublesInput
                   id="rent"
-                  type="number"
                   required
-                  min={0}
-                  max={1000000}
                   step={500}
                   value={draft.budget_min_rub}
-                  onChange={(e) => set('budget_min_rub', e.target.value)}
+                  onChange={(value) => set('budget_min_rub', value)}
                   aria-invalid={errors.budget_max_rub ? true : undefined}
                 />
                 <FieldError text={errors.budget_max_rub ?? errors.budget_min_rub} />
@@ -364,16 +362,13 @@ export function ProfileForm({
                 <label className="label" htmlFor="utilities">
                   Коммунальные на человека, ₽ в месяц
                 </label>
-                <input
+                <RublesInput
                   id="utilities"
-                  type="number"
                   required
-                  min={0}
-                  max={1000000}
                   step={100}
                   placeholder="примерно"
                   value={draft.utilities_rub}
-                  onChange={(e) => set('utilities_rub', e.target.value)}
+                  onChange={(value) => set('utilities_rub', value)}
                   aria-invalid={errors.utilities_rub ? true : undefined}
                 />
                 <FieldError text={errors.utilities_rub} />
@@ -383,15 +378,12 @@ export function ProfileForm({
               <label className="label" htmlFor="deposit">
                 Залог при заселении, ₽
               </label>
-              <input
+              <RublesInput
                 id="deposit"
-                type="number"
                 required
-                min={0}
-                max={1000000}
                 step={500}
                 value={draft.deposit_rub}
-                onChange={(e) => set('deposit_rub', e.target.value)}
+                onChange={(value) => set('deposit_rub', value)}
                 aria-invalid={errors.deposit_rub ? true : undefined}
               />
               <FieldError text={errors.deposit_rub} />
@@ -424,27 +416,21 @@ export function ProfileForm({
             <span className="label">Бюджет, ₽ в месяц</span>
             <span className="hint">Ваша доля аренды, без коммунальных платежей</span>
             <div className="two-cols">
-              <input
+              <RublesInput
                 aria-label="Бюджет от"
-                type="number"
                 required
-                min={0}
-                max={1000000}
                 step={500}
                 placeholder="от"
                 value={draft.budget_min_rub}
-                onChange={(e) => set('budget_min_rub', e.target.value)}
+                onChange={(value) => set('budget_min_rub', value)}
               />
-              <input
+              <RublesInput
                 aria-label="Бюджет до"
-                type="number"
                 required
-                min={0}
-                max={1000000}
                 step={500}
                 placeholder="до"
                 value={draft.budget_max_rub}
-                onChange={(e) => set('budget_max_rub', e.target.value)}
+                onChange={(value) => set('budget_max_rub', value)}
                 aria-invalid={errors.budget_max_rub ? true : undefined}
               />
             </div>

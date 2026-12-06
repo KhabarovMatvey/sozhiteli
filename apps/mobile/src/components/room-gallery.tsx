@@ -10,7 +10,7 @@ import { Image, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Button, Field, Loading, Note, Panel, T } from '@/components/ui';
 import { useApi } from '@/lib/api';
-import { pickPhoto } from '@/lib/prepare-photo';
+import { pickRoomPhoto } from '@/lib/prepare-photo';
 
 type Reason = (typeof roomPhotoReasons)[number][0];
 
@@ -28,7 +28,7 @@ export function RoomGallery({ owner }: { owner: string }) {
   async function choose() {
     setError(undefined);
     try {
-      const photo = await pickPhoto(false, () => setBusy(true));
+      const photo = await pickRoomPhoto(() => setBusy(true));
       if (photo) setDraft(photo);
     } catch {
       setError(unreadablePhotoMessage);

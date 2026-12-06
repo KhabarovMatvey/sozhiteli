@@ -21,6 +21,7 @@ import {
   Note,
   PageTitle,
   Panel,
+  RublesField,
   Screen,
   T,
   Toggle,
@@ -460,25 +461,22 @@ function ProfileForm({
           />
           {offer ? (
             <>
-              <Field
+              <RublesField
                 label="Аренда за место, ₽ в месяц"
                 value={draft.budget_min_rub}
-                onChangeText={(v) => set('budget_min_rub', v.replace(/\D/g, ''))}
-                keyboardType="number-pad"
+                onChangeText={(v) => set('budget_min_rub', v)}
                 error={errors.budget_max_rub ?? errors.budget_min_rub}
               />
-              <Field
+              <RublesField
                 label="Коммунальные на человека, ₽ в месяц (примерно)"
                 value={draft.utilities_rub}
-                onChangeText={(v) => set('utilities_rub', v.replace(/\D/g, ''))}
-                keyboardType="number-pad"
+                onChangeText={(v) => set('utilities_rub', v)}
                 error={errors.utilities_rub}
               />
-              <Field
+              <RublesField
                 label="Залог при заселении, ₽"
                 value={draft.deposit_rub}
-                onChangeText={(v) => set('deposit_rub', v.replace(/\D/g, ''))}
-                keyboardType="number-pad"
+                onChangeText={(v) => set('deposit_rub', v)}
                 error={errors.deposit_rub}
               />
               <Field
@@ -496,18 +494,16 @@ function ProfileForm({
               <T muted size={13}>
                 Бюджет — ваша доля аренды в месяц, без коммунальных платежей, ₽
               </T>
-              <Field
+              <RublesField
                 label="Бюджет от"
                 value={draft.budget_min_rub}
-                onChangeText={(v) => set('budget_min_rub', v.replace(/\D/g, ''))}
-                keyboardType="number-pad"
+                onChangeText={(v) => set('budget_min_rub', v)}
                 error={errors.budget_min_rub}
               />
-              <Field
+              <RublesField
                 label="Бюджет до"
                 value={draft.budget_max_rub}
-                onChangeText={(v) => set('budget_max_rub', v.replace(/\D/g, ''))}
-                keyboardType="number-pad"
+                onChangeText={(v) => set('budget_max_rub', v)}
                 error={errors.budget_max_rub ?? errors.budget_min_rub}
               />
             </>

@@ -15,6 +15,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CandidateTile, cityName, shortDay } from '@/components/candidate-summary';
 import { FavoritesList } from '@/components/favorites-list';
 import { RequireAuth } from '@/components/require-auth';
+import { RublesInput } from '@/components/rubles-input';
 import { EmptyState, ErrorMessage, TilesSkeleton } from '@/components/states';
 import { useApi } from '@/lib/api';
 import { useBlocks } from '@/lib/blocks';
@@ -221,22 +222,18 @@ function CandidatesScreen() {
                 </label>
                 <label className="stack stack-tight">
                   <span className="small muted">Бюджет от, ₽</span>
-                  <input
+                  <RublesInput
                     className="input"
-                    inputMode="numeric"
-                    maxLength={7}
                     value={draft.budget_min}
-                    onChange={(e) => setDraft({ ...draft, budget_min: e.target.value })}
+                    onChange={(budget_min) => setDraft({ ...draft, budget_min })}
                   />
                 </label>
                 <label className="stack stack-tight">
                   <span className="small muted">Бюджет до, ₽</span>
-                  <input
+                  <RublesInput
                     className="input"
-                    inputMode="numeric"
-                    maxLength={7}
                     value={draft.budget_max}
-                    onChange={(e) => setDraft({ ...draft, budget_max: e.target.value })}
+                    onChange={(budget_max) => setDraft({ ...draft, budget_max })}
                   />
                 </label>
                 <label className="stack stack-tight">
