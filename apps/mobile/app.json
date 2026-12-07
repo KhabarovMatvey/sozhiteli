@@ -2,7 +2,7 @@
   "expo": {
     "name": "Уживемся",
     "slug": "sozhiteli",
-    "version": "0.1.3",
+    "version": "0.1.4",
     "icon": "./assets/icon.png",
     "scheme": "sozhiteli",
     "orientation": "portrait",
@@ -13,7 +13,7 @@
     },
     "android": {
       "package": "app.sozhiteli.mobile",
-      "versionCode": 5,
+      "versionCode": 6,
       "adaptiveIcon": {
         "backgroundColor": "#154737",
         "foregroundImage": "./assets/adaptive-icon.png",
@@ -25,6 +25,16 @@
       "expo-secure-store",
       "expo-web-browser",
       "expo-notifications",
+      [
+        "expo-splash-screen",
+        {
+          "android": {
+            "backgroundColor": "#154737",
+            "image": "./assets/adaptive-icon.png",
+            "imageWidth": 200
+          }
+        }
+      ],
       [
         "expo-image-picker",
         {

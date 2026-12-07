@@ -1,5 +1,6 @@
 import { useUnreadNotifications } from '@sozhiteli/api-client/activity';
 import { Redirect, Tabs, router } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Brand, Loading, useTheme } from '@/components/ui';
@@ -7,6 +8,13 @@ import { useApi } from '@/lib/api';
 import { useAppActive } from '@/lib/app-active';
 import { useAuth } from '@/lib/auth';
 import { disableNativePush } from '@/lib/native-push';
+
+const icons = {
+  candidates: '⌕',
+  requests: '▤',
+  chats: { ios: 'bubble.left.and.bubble.right', android: 'forum', web: 'forum' },
+  profile: { ios: 'person.crop.circle', android: 'account_circle', web: 'account_circle' },
+} as const;
 
 /** Разделы приложения. Доступны только после входа. */
 export default function TabsLayout() {
@@ -19,8 +27,6 @@ export default function TabsLayout() {
   if (auth.status === 'loading') return <Loading />;
   if (auth.status === 'anonymous') return <Redirect href="/" />;
 
-  const icons = { candidates: '⌕', requests: '▤', chats: '◌', profile: '○' };
-
   return (
     <Tabs
       screenOptions={({ route }) => ({
@@ -31,13 +37,18 @@ export default function TabsLayout() {
         tabBarStyle: { backgroundColor: t.surface, borderTopColor: t.line },
         tabBarActiveTintColor: t.accent,
         tabBarInactiveTintColor: t.muted,
-        tabBarIcon: ({ color, focused }) => (
-          <View style={[styles.icon, focused && { backgroundColor: t.accentSoft }]}>
-            <Text style={{ color, fontSize: 20, fontWeight: '700' }}>
-              {icons[route.name as keyof typeof icons]}
-            </Text>
-          </View>
-        ),
+        tabBarIcon: ({ color, focused }) => {
+          const icon = icons[route.name as keyof typeof icons];
+          return (
+            <View style={[styles.icon, focused && { backgroundColor: t.accentSoft }]}>
+              {icon && typeof icon !== 'string' ? (
+                <SymbolView name={icon} tintColor={color} size={22} />
+              ) : (
+                <Text style={{ color, fontSize: 20, fontWeight: '700' }}>{icon}</Text>
+              )}
+            </View>
+          );
+        },
         tabBarLabelStyle: { fontSize: 12, fontWeight: '700' },
         headerRight: () => (
           <View style={styles.headerActions}>
