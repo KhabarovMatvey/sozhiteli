@@ -87,7 +87,6 @@ export * from './presentation';
 export * from './shares';
 export * from './access';
 export * from './profile-photo-format';
-export * from './candidate-filters';
 export * from './rubles-input';
 
 /** Проверяет, что значение - ошибка API в едином формате. */

@@ -1,27 +1,24 @@
 import {
-  candidateFilters,
-  emptyCandidateFilters,
+  formatBudget,
   networkProblem,
-  type CandidateFilters,
+  shortDay,
   type MatchingSchemas,
   type Problem,
+  type ProfileSchemas,
 } from '@sozhiteli/api-client';
 import { useProfilePhotos } from '@sozhiteli/api-client/profile-photo';
 import { router, useFocusEffect, useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
 
 import {
   Button,
   CandidateTile,
   Choice,
   ErrorBox,
-  Field,
   Loading,
   Note,
   PageTitle,
   Panel,
-  RublesField,
   Screen,
   T,
 } from '@/components/ui';
@@ -32,83 +29,8 @@ import { useCities } from '@/lib/reference';
 
 type Card = MatchingSchemas['CandidateCard'];
 type Sort = 'recent' | 'recommended';
-
-function Filters({
-  filters,
-  sort,
-  apply,
-  close,
-}: {
-  filters: CandidateFilters;
-  sort: Sort;
-  apply: (filters: CandidateFilters, sort: Sort) => void;
-  close: () => void;
-}) {
-  const [draft, setDraft] = useState(filters);
-  const [sortDraft, setSortDraft] = useState(sort);
-  const { error } = candidateFilters(draft);
-  return (
-    <Screen>
-      <PageTitle title="Фильтры" description="Уточните условия поиска и порядок анкет." />
-      <Panel>
-        <Field
-          label="Район"
-          placeholder="Любой район"
-          value={draft.district}
-          maxLength={50}
-          onChangeText={(district) => setDraft({ ...draft, district })}
-        />
-        <RublesField
-          label="Бюджет от, ₽"
-          value={draft.budget_min}
-          onChangeText={(budget_min) => setDraft({ ...draft, budget_min })}
-        />
-        <RublesField
-          label="Бюджет до, ₽"
-          value={draft.budget_max}
-          onChangeText={(budget_max) => setDraft({ ...draft, budget_max })}
-        />
-        <Field
-          label="Дата заселения"
-          placeholder="ДД.ММ.ГГГГ"
-          maxLength={10}
-          value={draft.move_in}
-          onChangeText={(move_in) => setDraft({ ...draft, move_in })}
-        />
-        <Choice
-          label="Тип предложения"
-          options={
-            [
-              ['', 'Все варианты'],
-              ['pair', 'Ищет соседа'],
-              ['room_offer', 'Есть свободное место'],
-            ] as const
-          }
-          value={draft.scenario}
-          onChange={(scenario) => setDraft({ ...draft, scenario })}
-        />
-        <Choice<Sort>
-          label="Сортировка"
-          options={[
-            ['recent', 'Сначала новые'],
-            ['recommended', 'По совпадениям'],
-          ]}
-          value={sortDraft}
-          onChange={setSortDraft}
-        />
-      </Panel>
-      {error && <Note>{error}</Note>}
-      <Button
-        primary
-        title="Показать анкеты"
-        disabled={Boolean(error)}
-        onPress={() => apply(draft, sortDraft)}
-      />
-      <Button title="Сбросить фильтры" onPress={() => apply(emptyCandidateFilters, 'recent')} />
-      <Button title="Назад к анкетам" onPress={close} />
-    </Screen>
-  );
-}
+type Scenario = Card['scenario'];
+type Profile = ProfileSchemas['Profile'];
 
 export default function CandidatesScreen() {
   const api = useApi();
@@ -129,11 +51,11 @@ export default function CandidatesScreen() {
   const [next, setNext] = useState<string | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [loading, setLoading] = useState(true);
-  const [filters, setFilters] = useState(emptyCandidateFilters);
-  const district = filters.district.trim();
-  const filterCount = Object.values(filters).filter((value) => value.trim()).length;
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [scenario, setScenario] = useState<Scenario | ''>('');
+  const canChooseScenario = profile?.scenario === 'pair' && profile.accepts_room;
+  const scenarioFilter = canChooseScenario && scenario ? scenario : undefined;
   const [sort, setSort] = useState<Sort>('recent');
-  const [filterOpen, setFilterOpen] = useState(false);
   const request = useRef<AbortController>(null);
   const focused = useIsFocused();
   const visible = items.filter((card) => !blocks.ids?.has(card.user_id));
@@ -141,7 +63,7 @@ export default function CandidatesScreen() {
   const shownCards = mode === 'feed' ? visible : shown;
   const photos = useProfilePhotos(
     api.profile,
-    focused && blocks.ids && !filterOpen
+    focused && blocks.ids
       ? shownCards
           .filter((card) => card.search_status === 'searching' && !blocks.ids?.has(card.user_id))
           .map((card) => card.user_id)
@@ -165,7 +87,7 @@ export default function CandidatesScreen() {
             query: {
               sort,
               cursor: cursor ?? undefined,
-              ...candidateFilters(filters).query,
+              scenario: scenarioFilter,
             },
           },
           signal: controller.signal,
@@ -183,7 +105,7 @@ export default function CandidatesScreen() {
         if (!controller.signal.aborted) setLoading(false);
       }
     },
-    [api, filters, sort],
+    [api, scenarioFilter, sort],
   );
 
   useFocusEffect(
@@ -193,20 +115,20 @@ export default function CandidatesScreen() {
     }, [load]),
   );
 
-  if (filterOpen) {
-    return (
-      <Filters
-        filters={filters}
-        sort={sort}
-        apply={(value, currentSort) => {
-          setFilters(value);
-          setSort(currentSort);
-          setFilterOpen(false);
-        }}
-        close={() => setFilterOpen(false)}
-      />
-    );
-  }
+  useFocusEffect(
+    useCallback(() => {
+      const controller = new AbortController();
+      void api.profile
+        .GET('/v1/me/profile', { signal: controller.signal })
+        .then(({ data }) => {
+          if (!controller.signal.aborted) setProfile(data ?? null);
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setProfile(null);
+        });
+      return () => controller.abort();
+    }, [api]),
+  );
 
   if (mode === 'feed' && problem?.code === 'profile_not_ready') {
     return (
@@ -265,24 +187,41 @@ export default function CandidatesScreen() {
 
   return (
     <Screen>
-      <PageTitle
-        title="Подходящие соседи"
-        description="Уточните условия поиска или откройте анкету, чтобы сравнить привычки."
-      />
+      <PageTitle title="Подходящие соседи" />
       {modeSwitch}
-      <View style={styles.filterRow}>
-        <Button
-          title={filterCount ? `Фильтры · ${filterCount}` : 'Фильтры'}
-          onPress={() => setFilterOpen(true)}
+      {profile && (
+        <Panel title="Ваши условия">
+          <T muted>
+            {profile.scenario === 'room_offer' ? 'Аренда за место' : 'Бюджет'}{' '}
+            {formatBudget(profile.budget_min_rub, profile.budget_max_rub)} в месяц
+          </T>
+          <T muted>
+            Заселение {shortDay(profile.move_in_from)} — {shortDay(profile.move_in_to)}
+          </T>
+          <Button title="Изменить условия" onPress={() => router.navigate('/profile')} />
+        </Panel>
+      )}
+      <Choice<Sort>
+        label="Сортировка"
+        options={[
+          ['recent', 'Сначала новые'],
+          ['recommended', 'По совпадениям'],
+        ]}
+        value={sort}
+        onChange={setSort}
+      />
+      {canChooseScenario && (
+        <Choice<Scenario | ''>
+          label="Тип предложения"
+          options={[
+            ['', 'Все варианты'],
+            ['pair', 'Ищет соседа'],
+            ['room_offer', 'Есть свободное место'],
+          ]}
+          value={scenario}
+          onChange={setScenario}
         />
-        {district && (
-          <View style={styles.filterLabel}>
-            <T muted size={13}>
-              {district}
-            </T>
-          </View>
-        )}
-      </View>
+      )}
       {problem ? (
         <ErrorBox problem={problem}>
           <Button title="Повторить" onPress={() => void load(null)} />
@@ -292,18 +231,13 @@ export default function CandidatesScreen() {
       ) : visible.length === 0 && !next ? (
         <Note kind="empty">
           <T bold size={18}>
-            Пока нет совпадений
+            {scenarioFilter ? 'Нет анкет этого типа' : 'Пока нет подходящих анкет'}
           </T>
-          <T muted>
-            {district
-              ? 'Попробуйте изменить район.'
-              : 'Попробуйте уточнить бюджет и сроки переезда в анкете.'}
-          </T>
-          <Button
-            primary
-            title={filterCount ? 'Изменить фильтры' : 'Перейти к анкете'}
-            onPress={() => (filterCount ? setFilterOpen(true) : router.navigate('/profile'))}
-          />
+          {scenarioFilter ? (
+            <Button title="Показать все варианты" onPress={() => setScenario('')} />
+          ) : (
+            <T muted>Загляните позже или попробуйте расширить бюджет и сроки в своей анкете.</T>
+          )}
         </Note>
       ) : null}
       {visible.map((card) => (
@@ -325,8 +259,3 @@ export default function CandidatesScreen() {
     </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  filterRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  filterLabel: { flex: 1 },
-});

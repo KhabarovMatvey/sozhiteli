@@ -2,7 +2,7 @@
   "expo": {
     "name": "Уживемся",
     "slug": "sozhiteli",
-    "version": "0.1.5",
+    "version": "0.1.6",
     "icon": "./assets/icon.png",
     "scheme": "sozhiteli",
     "orientation": "portrait",
@@ -13,7 +13,7 @@
     },
     "android": {
       "package": "app.sozhiteli.mobile",
-      "versionCode": 7,
+      "versionCode": 8,
       "adaptiveIcon": {
         "backgroundColor": "#154737",
         "foregroundImage": "./assets/adaptive-icon.png",

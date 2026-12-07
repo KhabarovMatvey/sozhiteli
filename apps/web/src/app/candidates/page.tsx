@@ -8,14 +8,12 @@ import {
   networkProblem,
 } from '@sozhiteli/api-client';
 import Link from 'next/link';
-import { candidateFilters, emptyCandidateFilters } from '@sozhiteli/api-client';
 import { useProfilePhotos } from '@sozhiteli/api-client/profile-photo';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { CandidateTile, cityName, shortDay } from '@/components/candidate-summary';
 import { FavoritesList } from '@/components/favorites-list';
 import { RequireAuth } from '@/components/require-auth';
-import { RublesInput } from '@/components/rubles-input';
 import { EmptyState, ErrorMessage, TilesSkeleton } from '@/components/states';
 import { useApi } from '@/lib/api';
 import { useBlocks } from '@/lib/blocks';
@@ -24,6 +22,7 @@ import { type City, useCities } from '@/lib/reference';
 
 type Card = MatchingSchemas['CandidateCard'];
 type Profile = ProfileSchemas['Profile'];
+type Scenario = Card['scenario'];
 
 /** Боковая панель: условия, по которым построена выдача. */
 function MyConditions({ profile, cities }: { profile: Profile | null; cities?: City[] }) {
@@ -76,10 +75,9 @@ function CandidatesScreen() {
   const blocks = useBlocks();
   const favorites = useFavorites();
   const [mode, setMode] = useState<'feed' | 'favorites'>('feed');
-  const [draft, setDraft] = useState(emptyCandidateFilters);
-  const [filters, setFilters] = useState(emptyCandidateFilters);
-  const filterError = candidateFilters(draft).error;
-  const hasFilters = Object.values(filters).some((value) => value.trim());
+  const [scenario, setScenario] = useState<Scenario | ''>('');
+  const canChooseScenario = profile?.scenario === 'pair' && profile.accepts_room;
+  const scenarioFilter = canChooseScenario && scenario ? scenario : undefined;
   const [sort, setSort] = useState<'recent' | 'recommended'>('recent');
   const request = useRef<AbortController>(null);
   const visible = items.filter((card) => !blocks.ids?.has(card.user_id));
@@ -105,7 +103,7 @@ function CandidatesScreen() {
             query: {
               sort,
               cursor: cursor ?? undefined,
-              ...candidateFilters(filters).query,
+              scenario: scenarioFilter,
             },
           },
           signal: controller.signal,
@@ -123,7 +121,7 @@ function CandidatesScreen() {
         if (!controller.signal.aborted) setLoading(false);
       }
     },
-    [api, filters, sort],
+    [api, scenarioFilter, sort],
   );
 
   useEffect(() => {
@@ -185,77 +183,27 @@ function CandidatesScreen() {
           <FavoritesList ids={[...(favorites.ids ?? [])]} cities={cities.data} blockedIds={blocks.ids} />
         ) : (
           <>
-            <label className="row mb-12">
-              <span className="small muted">Сортировка</span>
-              <select
-                className="input"
-                value={sort}
-                onChange={(e) => setSort(e.target.value === 'recommended' ? 'recommended' : 'recent')}
-              >
-                <option value="recent">Сначала новые</option>
-                <option value="recommended">Рекомендации</option>
-              </select>
-            </label>
-            {sort === 'recommended' && (
-              <p className="small muted mb-16">
-                Выше анкеты с большим числом бытовых совпадений и меньшим числом различий.
-              </p>
-            )}
-            <form
-              className="panel stack mb-16"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!filterError) setFilters(draft);
-              }}
-            >
-              <div className="candidate-filter-grid">
-                <label className="stack stack-tight">
-                  <span className="small muted">Район</span>
-                  <input
-                    className="input"
-                    type="search"
-                    maxLength={50}
-                    placeholder="Например: центр"
-                    value={draft.district}
-                    onChange={(e) => setDraft({ ...draft, district: e.target.value })}
-                  />
-                </label>
-                <label className="stack stack-tight">
-                  <span className="small muted">Бюджет от, ₽</span>
-                  <RublesInput
-                    className="input"
-                    value={draft.budget_min}
-                    onChange={(budget_min) => setDraft({ ...draft, budget_min })}
-                  />
-                </label>
-                <label className="stack stack-tight">
-                  <span className="small muted">Бюджет до, ₽</span>
-                  <RublesInput
-                    className="input"
-                    value={draft.budget_max}
-                    onChange={(budget_max) => setDraft({ ...draft, budget_max })}
-                  />
-                </label>
-                <label className="stack stack-tight">
-                  <span className="small muted">Дата заселения</span>
-                  <input
-                    className="input"
-                    type="date"
-                    value={draft.move_in}
-                    onChange={(e) => setDraft({ ...draft, move_in: e.target.value })}
-                  />
-                </label>
+            <div className="candidate-filter-grid mb-16">
+              <label className="stack stack-tight">
+                <span className="small muted">Сортировка</span>
+                <select
+                  className="input"
+                  value={sort}
+                  onChange={(e) => setSort(e.target.value === 'recommended' ? 'recommended' : 'recent')}
+                >
+                  <option value="recent">Сначала новые</option>
+                  <option value="recommended">По совпадениям</option>
+                </select>
+              </label>
+              {canChooseScenario && (
                 <label className="stack stack-tight">
                   <span className="small muted">Тип предложения</span>
                   <select
                     className="input"
-                    value={draft.scenario}
+                    value={scenario}
                     onChange={(e) => {
                       const value = e.target.value;
-                      setDraft({
-                        ...draft,
-                        scenario: value === 'pair' || value === 'room_offer' ? value : '',
-                      });
+                      setScenario(value === 'pair' || value === 'room_offer' ? value : '');
                     }}
                   >
                     <option value="">Все варианты</option>
@@ -263,28 +211,13 @@ function CandidatesScreen() {
                     <option value="room_offer">Есть свободное место</option>
                   </select>
                 </label>
-              </div>
-              {filterError && (
-                <p className="small alert" role="alert">
-                  {filterError}
-                </p>
               )}
-              <div className="row">
-                <button className="btn btn-primary" type="submit" disabled={Boolean(filterError)}>
-                  Показать анкеты
-                </button>
-                <button
-                  className="btn btn-ghost"
-                  type="button"
-                  onClick={() => {
-                    setDraft(emptyCandidateFilters);
-                    setFilters(emptyCandidateFilters);
-                  }}
-                >
-                  Сбросить
-                </button>
-              </div>
-            </form>
+            </div>
+            {sort === 'recommended' && (
+              <p className="small muted mb-16">
+                Выше анкеты с большим числом бытовых совпадений и меньшим числом различий.
+              </p>
+            )}
             {loading && items.length === 0 ? (
               <TilesSkeleton />
             ) : visible.length > 0 ? (
@@ -296,12 +229,16 @@ function CandidatesScreen() {
                 ))}
               </ul>
             ) : !problem && !next ? (
-              <EmptyState title={hasFilters ? 'По этим условиям никого нет' : 'Пока нет подходящих анкет'}>
-                <p className="muted">
-                  {hasFilters
-                    ? 'Измените фильтры или сбросьте их, чтобы увидеть больше анкет.'
-                    : 'Загляните позже или попробуйте расширить бюджет и сроки в своей анкете.'}
-                </p>
+              <EmptyState title={scenarioFilter ? 'Нет анкет этого типа' : 'Пока нет подходящих анкет'}>
+                {scenarioFilter ? (
+                  <button className="btn" type="button" onClick={() => setScenario('')}>
+                    Показать все варианты
+                  </button>
+                ) : (
+                  <p className="muted">
+                    Загляните позже или попробуйте расширить бюджет и сроки в своей анкете.
+                  </p>
+                )}
               </EmptyState>
             ) : null}
             {problem ? (
