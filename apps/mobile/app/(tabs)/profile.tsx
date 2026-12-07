@@ -753,7 +753,6 @@ export default function ProfileScreen() {
     ['Изменить анкету', () => edit('person')],
     ['Условия и расходы', () => edit('conditions')],
     ['Привычки и личное пространство', () => edit('habits')],
-    ['Внешний контакт', () => router.navigate('/contact')],
     ['Управлять поиском', () => edit('status')],
   ];
   return (

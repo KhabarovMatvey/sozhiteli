@@ -83,7 +83,6 @@ export default function TabsLayout() {
       <Tabs.Screen name="requests" options={{ title: 'Запросы' }} />
       <Tabs.Screen name="chats" options={{ title: 'Чаты' }} />
       <Tabs.Screen name="profile" options={{ title: 'Моя анкета' }} />
-      <Tabs.Screen name="contact" options={{ title: 'Контакт', href: null }} />
     </Tabs>
   );
 }

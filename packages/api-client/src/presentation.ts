@@ -1,6 +1,6 @@
 /**
  * Представление значений контракта для человека: тексты ошибок по кодам,
- * форматирование дат, сумм и контактов, подписи вариантов анкеты.
+ * форматирование дат и сумм, подписи вариантов анкеты.
  *
  * Общие для web и mobile, чтобы оба клиента говорили с пользователем
  * одинаково. Только чистые функции: никаких компонентов интерфейса и
@@ -11,7 +11,6 @@ import type { components as ProfileComponents } from './generated/profile';
 
 type Problem = ProfileComponents['schemas']['Problem'];
 type Questionnaire = ProfileComponents['schemas']['Questionnaire'];
-type Contact = InteractionComponents['schemas']['Contact'];
 
 // --- ошибки ------------------------------------------------------------------
 
@@ -168,16 +167,6 @@ export function formatAge(age: number): string {
   if (last === 1) return `${age} год`;
   if (last >= 2 && last <= 4) return `${age} года`;
   return `${age} лет`;
-}
-
-/** Ссылка на контакт во внешнем сервисе. Формат значения проверен сервером. */
-export function contactUrl(contact: Contact): string {
-  const value = encodeURIComponent(contact.value);
-  return contact.kind === 'telegram' ? `https://t.me/${value}` : `https://vk.com/${value}`;
-}
-
-export function contactLabel(contact: Contact): string {
-  return contact.kind === 'telegram' ? `Telegram: @${contact.value}` : `ВКонтакте: vk.com/${contact.value}`;
 }
 
 // --- анкета и справочники ----------------------------------------------------

@@ -3,8 +3,6 @@ import { describe, expect, it } from 'vitest';
 import {
   AVATAR_TONES,
   avatarTone,
-  contactLabel,
-  contactUrl,
   fieldErrors,
   formatAge,
   formatBudget,
@@ -73,12 +71,6 @@ describe('formatting', () => {
       '25 лет',
       '111 лет',
     ]);
-  });
-
-  it('builds contact links and labels', () => {
-    expect(contactUrl({ kind: 'telegram', value: 'anna_ch' })).toBe('https://t.me/anna_ch');
-    expect(contactUrl({ kind: 'vk', value: 'id123' })).toBe('https://vk.com/id123');
-    expect(contactLabel({ kind: 'telegram', value: 'anna_ch' })).toBe('Telegram: @anna_ch');
   });
 });
 

@@ -1,6 +1,5 @@
 'use client';
 
-import { contactUrl, networkProblem, type Problem } from '@sozhiteli/api-client';
 import { presentChatMessages, useActivityNames, useConversation } from '@sozhiteli/api-client/activity';
 import { useProfilePhotos } from '@sozhiteli/api-client/profile-photo';
 import Link from 'next/link';
@@ -27,13 +26,10 @@ function Chat({ requestId }: { requestId: string }) {
   const [draft, setDraft] = useState('');
   const [toolsOpen, setToolsOpen] = useState(false);
   const [agreementOpen, setAgreementOpen] = useState(false);
-  const [contactLoading, setContactLoading] = useState(false);
-  const [contactProblem, setContactProblem] = useState<Problem | null>(null);
   const [awayFromLatest, setAwayFromLatest] = useState(false);
   const log = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
   const form = useRef<HTMLFormElement>(null);
-  const composer = useRef<HTMLTextAreaElement>(null);
 
   useLayoutEffect(() => {
     if (log.current && atEnd.current) log.current.scrollTop = log.current.scrollHeight;
@@ -43,23 +39,6 @@ function Chat({ requestId }: { requestId: string }) {
     atEnd.current = true;
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
     setAwayFromLatest(false);
-  }
-
-  async function prepareContact() {
-    setContactLoading(true);
-    setContactProblem(null);
-    try {
-      const { data, error } = await api.interaction.GET('/v1/me/contact');
-      if (data) {
-        setDraft(contactUrl(data));
-        setToolsOpen(false);
-        composer.current?.focus();
-      } else setContactProblem(error ?? networkProblem);
-    } catch {
-      setContactProblem(networkProblem);
-    } finally {
-      setContactLoading(false);
-    }
   }
 
   return (
@@ -109,22 +88,7 @@ function Chat({ requestId }: { requestId: string }) {
                 >
                   {agreementOpen ? 'Скрыть договорённости' : 'Договорённости'}
                 </button>
-                <button
-                  className="btn btn-small"
-                  type="button"
-                  disabled={contactLoading || chat.sending || Boolean(draft.trim())}
-                  onClick={() => void prepareContact()}
-                >
-                  Добавить контакт в сообщение
-                </button>
               </div>
-              {contactProblem?.code === 'contact_not_found' ? (
-                <p className="small muted">
-                  Можно вписать ссылку в сообщение или <Link href="/contact">сохранить контакт</Link>.
-                </p>
-              ) : (
-                contactProblem && <ErrorMessage problem={contactProblem} />
-              )}
               {agreementOpen && <AgreementEditor requestId={requestId} />}
               <SafetyActions
                 userId={counterpart}
@@ -213,13 +177,12 @@ function Chat({ requestId }: { requestId: string }) {
             {chat.sendProblem && <ErrorMessage problem={chat.sendProblem} />}
             <div className="chat-compose-row">
               <textarea
-                ref={composer}
                 aria-label="Сообщение"
                 placeholder="Сообщение"
                 rows={1}
                 maxLength={2000}
                 value={draft}
-                readOnly={chat.sending || contactLoading}
+                readOnly={chat.sending}
                 onChange={(event) => setDraft(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
