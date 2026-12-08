@@ -66,7 +66,10 @@ export interface paths {
       cookie?: never;
     };
     get?: never;
-    /** Отметить сообщения диалога прочитанными до полученной отметки */
+    /**
+     * Отметить сообщения диалога прочитанными до полученной отметки
+     * @description Уведомления о прочитанных сообщениях исчезают из списка.
+     */
     put: operations['readChat'];
     post?: never;
     delete?: never;
@@ -99,7 +102,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Последние уведомления и количество непрочитанных */
+    /**
+     * Непрочитанные уведомления и их количество
+     * @description В список и счётчик входят только непрочитанные уведомления по видимым запросам.
+     */
     get: operations['listNotifications'];
     put?: never;
     post?: never;
@@ -117,7 +123,10 @@ export interface paths {
       cookie?: never;
     };
     get?: never;
-    /** Отметить своё уведомление прочитанным */
+    /**
+     * Отметить своё уведомление прочитанным
+     * @description После прочтения уведомление исчезает из списка.
+     */
     put: operations['readNotification'];
     post?: never;
     delete?: never;
@@ -1132,6 +1141,10 @@ export interface operations {
       query?: {
         limit?: number;
         cursor?: string;
+        /** @description Число строк, пропускаемых в порядке первичного ключа. Нельзя передавать вместе с cursor. */
+        offset?: number;
+        /** @description Полный первичный ключ для точного поиска. Нельзя передавать вместе с cursor. Для user_block используйте формат blocker_id/blocked_id. */
+        key?: string;
       };
       header?: never;
       path: {

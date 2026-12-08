@@ -12,6 +12,29 @@ export function supportsWebPush() {
   );
 }
 
+async function dismissWebPush(matches: (data: Record<string, unknown> | undefined) => boolean) {
+  if (!supportsWebPush()) return;
+  const registration = await navigator.serviceWorker.getRegistration('/');
+  const notifications = await registration?.getNotifications();
+  notifications?.forEach((notification) => {
+    if (matches(notification.data)) notification.close();
+  });
+}
+
+export function dismissWebNotification(id: string) {
+  return dismissWebPush((data) => data?.id === id);
+}
+
+export function dismissWebChatNotifications(requestId: string, through: string) {
+  return dismissWebPush(
+    (data) =>
+      data?.kind === 'chat_message' &&
+      data.requestId === requestId &&
+      typeof data.id === 'string' &&
+      data.id <= through,
+  );
+}
+
 export async function webPushEnabled() {
   const registration = await navigator.serviceWorker.getRegistration('/');
   return Boolean(

@@ -142,10 +142,11 @@ func (w *Worker) deliver(ctx context.Context) {
 }
 
 type notification struct {
-	Title     string `json:"title"`
-	Body      string `json:"body"`
-	RequestID string `json:"request_id"`
-	Kind      string `json:"kind"`
+	Title          string `json:"title"`
+	Body           string `json:"body"`
+	RequestID      string `json:"request_id"`
+	Kind           string `json:"kind"`
+	NotificationID string `json:"notification_id"`
 }
 
 func (w *Worker) send(ctx context.Context, job store.ClaimPushDeliveriesRow) (retry, expired bool) {
@@ -156,7 +157,10 @@ func (w *Worker) send(ctx context.Context, job store.ClaimPushDeliveriesRow) (re
 	case "request_accepted":
 		body = "Ваш запрос на знакомство приняли."
 	}
-	alert := notification{Title: "Уживемся", Body: body, RequestID: job.RequestID.String(), Kind: job.Kind}
+	alert := notification{
+		Title: "Уживемся", Body: body, RequestID: job.RequestID.String(),
+		Kind: job.Kind, NotificationID: job.NotificationID.String(),
+	}
 	if job.Provider == "expo" {
 		return w.sendExpo(ctx, job.Destination, alert)
 	}
@@ -181,7 +185,10 @@ func (w *Worker) send(ctx context.Context, job store.ClaimPushDeliveriesRow) (re
 func (w *Worker) sendExpo(ctx context.Context, token string, alert notification) (retry, expired bool) {
 	data, _ := json.Marshal(map[string]any{
 		"to": token, "title": alert.Title, "body": alert.Body, "sound": "default", "channelId": "sozhiteli",
-		"ttl": 3600, "data": map[string]string{"request_id": alert.RequestID, "kind": alert.Kind},
+		"ttl": 3600,
+		"data": map[string]string{
+			"request_id": alert.RequestID, "kind": alert.Kind, "notification_id": alert.NotificationID,
+		},
 	})
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://exp.host/--/api/v2/push/send", bytes.NewReader(data))
 	if err != nil {

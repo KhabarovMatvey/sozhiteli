@@ -5,10 +5,15 @@
  * клиент (ADR-0002 в README.md). Логин, пароль и регистрацию обрабатывает страница
  * OIDC-провайдера; приложение пароль не видит.
  *
- * Токены хранятся в sessionStorage вкладки. Компоненты получают состояние
- * через useAuth(); access token наружу отдаёт только getAccessToken().
+ * Refresh token хранится в HttpOnly cookie. Access token живёт в памяти вкладки.
  */
-import { User, UserManager, WebStorageStateStore } from 'oidc-client-ts';
+import {
+  InMemoryWebStorage,
+  User,
+  UserManager,
+  WebStorageStateStore,
+  type UserProfile,
+} from 'oidc-client-ts';
 import { ADMIN_ROLE, hasRealmRole } from '@sozhiteli/api-client';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
@@ -16,6 +21,8 @@ import { config } from './config';
 
 export const CALLBACK_PATH = '/auth/callback';
 export const VERIFY_EMAIL_ACTION = 'VERIFY_EMAIL';
+const sessionPath = '/auth/session';
+const sessionChanged = 'sozhiteli-session-changed';
 
 let manager: UserManager | null = null;
 
@@ -30,9 +37,10 @@ export function getUserManager(): UserManager {
     redirect_uri: `${window.location.origin}${CALLBACK_PATH}`,
     post_logout_redirect_uri: `${window.location.origin}/`,
     response_type: 'code',
-    scope: 'openid email',
-    automaticSilentRenew: true,
-    userStore: new WebStorageStateStore({ store: window.sessionStorage }),
+    scope: 'openid email offline_access',
+    metadataSeed: { token_endpoint: `${window.location.origin}${sessionPath}` },
+    automaticSilentRenew: false,
+    userStore: new WebStorageStateStore({ store: new InMemoryWebStorage() }),
   });
   return manager;
 }
@@ -57,8 +65,58 @@ export interface AuthState {
 
 const AuthContext = createContext<AuthState | null>(null);
 
-function activeUser(user: User | null): User | null {
-  return user && !user.expired ? user : null;
+/** Keycloak ротирует токен. Запрос и сохранение cookie должны закончиться до обновления из другой вкладки. */
+function withSessionLock<T>(callback: () => Promise<T>): Promise<T> {
+  return navigator.locks ? navigator.locks.request(sessionPath, callback) : callback();
+}
+
+let tokenRequest: Promise<User | null> | undefined;
+
+async function sessionUser(): Promise<User | null> {
+  const userManager = getUserManager();
+  const user = await userManager.getUser();
+  if (user && (user.expires_in ?? 0) > 30) return user;
+  tokenRequest ??= withSessionLock(async () => {
+    // eslint-disable-next-line no-restricted-globals -- Сессия OIDC нужна до вызовов useApi().
+    const response = await fetch(sessionPath, {
+      method: 'POST',
+      body: new URLSearchParams({ grant_type: 'refresh_token' }),
+    }).catch(() => undefined);
+    if (response?.status === 401) {
+      await userManager.removeUser();
+      return null;
+    }
+    if (!response?.ok) {
+      if (user && !user.expired) return user;
+      throw new Error('Сервер входа временно недоступен.');
+    }
+    const { id_token, expires_in, ...tokens } = await response.json();
+    const claims = id_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const profile: UserProfile = JSON.parse(
+      new TextDecoder().decode(Uint8Array.from(atob(claims), (c) => c.charCodeAt(0))),
+    );
+    const renewed = new User({ ...tokens, id_token, profile });
+    renewed.expires_in = expires_in;
+    await userManager.storeUser(renewed);
+    return renewed;
+  }).finally(() => {
+    tokenRequest = undefined;
+  });
+  return tokenRequest;
+}
+
+function notifySessionChanged() {
+  try {
+    localStorage.setItem(sessionChanged, crypto.randomUUID());
+  } catch {
+    // Вкладка продолжает работать, если браузер заблокировал localStorage.
+  }
+}
+
+export async function completeSignIn() {
+  const user = await withSessionLock(() => getUserManager().signinRedirectCallback());
+  notifySessionChanged();
+  return user;
 }
 
 export function AuthProvider({
@@ -72,19 +130,44 @@ export function AuthProvider({
 
   useEffect(() => {
     const userManager = getUserManager();
-    const apply = (user: User | null) => setUser(activeUser(user));
-
-    userManager.getUser().then(apply, () => apply(null));
-
-    const onLoaded = (user: User) => apply(user);
-    const onUnloaded = () => apply(null);
+    const onLoaded = (user: User) => setUser(user);
+    const onUnloaded = () => setUser(null);
     userManager.events.addUserLoaded(onLoaded);
     userManager.events.addUserUnloaded(onUnloaded);
-    userManager.events.addAccessTokenExpired(onUnloaded);
+    let active = true;
+    let retry: ReturnType<typeof setTimeout>;
+    const restore = () => {
+      if (!active) return;
+      clearTimeout(retry);
+      if (window.location.pathname === CALLBACK_PATH || document.visibilityState === 'hidden') return;
+      void sessionUser().then(
+        (current) => {
+          if (active) setUser(current);
+        },
+        () => {
+          if (active) retry = setTimeout(restore, 5_000);
+        },
+      );
+    };
+    const sync = (event: StorageEvent) => {
+      if (event.key !== sessionChanged) return;
+      void withSessionLock(async () => {
+        await userManager.storeUser(null);
+        if (active) setUser(undefined);
+      }).then(restore);
+    };
+    restore();
+    document.addEventListener('visibilitychange', restore);
+    window.addEventListener('online', restore);
+    window.addEventListener('storage', sync);
     return () => {
+      active = false;
+      clearTimeout(retry);
       userManager.events.removeUserLoaded(onLoaded);
       userManager.events.removeUserUnloaded(onUnloaded);
-      userManager.events.removeAccessTokenExpired(onUnloaded);
+      document.removeEventListener('visibilitychange', restore);
+      window.removeEventListener('online', restore);
+      window.removeEventListener('storage', sync);
     };
   }, []);
 
@@ -97,10 +180,22 @@ export function AuthProvider({
       }),
     [],
   );
-  const signOut = useCallback(() => getUserManager().signoutRedirect(), []);
+  const signOut = useCallback(async () => {
+    const userManager = getUserManager();
+    await withSessionLock(async () => {
+      // eslint-disable-next-line no-restricted-globals -- Это сессия сайта, отдельная от API сервисов.
+      const response = await fetch(sessionPath, { method: 'DELETE' });
+      if (!response.ok) throw new Error('Не удалось завершить сеанс. Попробуйте ещё раз.');
+      notifySessionChanged();
+    });
+    await userManager.signoutRedirect().catch(() => userManager.removeUser());
+  }, []);
   const getAccessToken = useCallback(async () => {
-    const user = activeUser(await getUserManager().getUser());
-    return user?.access_token ?? null;
+    const current = await sessionUser();
+    setUser((previous) =>
+      previous && current && previous.access_token === current.access_token ? previous : current,
+    );
+    return current?.access_token ?? null;
   }, []);
 
   const value = useMemo<AuthState>(

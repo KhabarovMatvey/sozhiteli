@@ -277,6 +277,7 @@ services:
     restart: unless-stopped
     environment:
       EMAIL_VERIFICATION_AVAILABLE: ${EMAIL_VERIFICATION_AVAILABLE:-false}
+      OIDC_BACKCHANNEL_AUTHORITY: http://keycloak:8080/id/realms/sozhiteli
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]

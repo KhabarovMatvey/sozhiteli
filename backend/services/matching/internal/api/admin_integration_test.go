@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -81,6 +82,15 @@ VALUES ($1, $2, 2, 3), ($2, $1, 1, 3);
 		last := decode[api.AdminTableRows](t, rec)
 		if len(last.Rows) != 1 || last.NextCursor != nil || last.Rows[0][0] == page.Rows[0][0] {
 			t.Fatalf("last %s page = %+v", table, last)
+		}
+		for _, query := range []string{"limit=1&offset=1", "key=" + url.QueryEscape(last.Rows[0][0])} {
+			req, rec := f.doAs(admin, http.MethodGet, "/v1/admin/tables/"+table+"?"+query, "")
+			expect(t, rec, http.StatusOK, "")
+			openapitest.AssertResponse(t, f.spec, req, rec)
+			result := decode[api.AdminTableRows](t, rec)
+			if len(result.Rows) != 1 || result.NextCursor != nil || !slices.Equal(result.Rows[0], last.Rows[0]) {
+				t.Fatalf("%s?%s returned %+v, want %+v", table, query, result, last)
+			}
 		}
 	}
 

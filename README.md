@@ -484,8 +484,9 @@ if (error) {
   издателя, срок и аудиторию (`backend/platform/auth`, go-oidc).
 - Авторизация «только своё»: операция адресована `/me/…` либо проверяет участие вызывающего.
   Параметров «от чьего имени» в API нет.
-- Web хранит токены в `sessionStorage`; mobile — refresh-токен в защищённом хранилище устройства
-  (`expo-secure-store`), access token в памяти.
+- Web хранит refresh-токен в `HttpOnly` cookie, а мобильное приложение — в защищённом хранилище
+  устройства (`expo-secure-store`). Access token живёт в памяти. Оба клиента запрашивают
+  `offline_access`, чтобы восстанавливать вход после перезапуска, и отзывают refresh-токен при выходе.
 - Matching получает сервисный токен по client credentials с аудиторией `sozhiteli-internal`.
   Profile проверяет роль `internal.profile-changes.read`, а Interaction проверяет,
   что токен выдан клиенту `matching-service`. Пользовательские токены отклоняются на обоих внутренних API.

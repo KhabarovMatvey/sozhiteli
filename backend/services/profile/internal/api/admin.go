@@ -126,8 +126,7 @@ func (s *Server) GetAdminDatabase(ctx context.Context, _ GetAdminDatabaseRequest
 	}, nil
 }
 
-// ListAdminTableRows dispatches only static queries. A keyset cursor is bound
-// to its table; reading a new table cannot silently reuse the previous cursor.
+// ListAdminTableRows reads an ordered page or looks up a primary key using static queries.
 func (s *Server) ListAdminTableRows(ctx context.Context, request ListAdminTableRowsRequestObject) (ListAdminTableRowsResponseObject, error) {
 	if err := requireAdmin(ctx); err != nil {
 		return nil, err
@@ -141,56 +140,71 @@ func (s *Server) ListAdminTableRows(ctx context.Context, request ListAdminTableR
 	if err != nil {
 		return nil, err
 	}
+	hasCursor, matchKey := request.Params.Cursor != nil, request.Params.Key != nil
+	if hasCursor && (matchKey || request.Params.Offset != nil) {
+		return nil, problem.InvalidRequest("cursor cannot be combined with offset or key")
+	}
+	var offset int64
+	if request.Params.Offset != nil {
+		offset = *request.Params.Offset
+	}
 	position, err := decodeAdminCursor(request.Params.Cursor, "profile:"+table)
 	if err != nil {
 		return nil, err
 	}
+	if matchKey {
+		position = *request.Params.Key
+	}
+	response := ListAdminTableRows200JSONResponse{Table: table, Columns: definition.columns, Rows: [][]string{}}
 	var rows [][]string
 	switch table {
 	case "city":
 		var after int64
-		if position != "" {
+		if hasCursor || matchKey {
 			after, err = strconv.ParseInt(position, 10, 16)
-			if err != nil || after < 1 {
+			if err != nil && matchKey {
+				return response, nil
+			}
+			if err != nil || (hasCursor && after < 1) {
 				return nil, problem.InvalidRequest("cursor is invalid")
 			}
 		}
 		rows, err = s.queries.AdminListCities(ctx, store.AdminListCitiesParams{
-			HasAfter: position != "", AfterID: int16(after), RowLimit: int32(limit + 1),
+			HasAfter: hasCursor, MatchKey: matchKey, AfterID: int16(after), RowLimit: int32(limit + 1), RowOffset: offset,
 		})
 	case "profile", "profile_deletion":
 		after := uuid.Nil
-		if position != "" {
+		if hasCursor || matchKey {
 			after, err = uuid.Parse(position)
 			if err != nil {
+				if matchKey {
+					return response, nil
+				}
 				return nil, problem.InvalidRequest("cursor is invalid")
 			}
 		}
 		if table == "profile" {
 			rows, err = s.queries.AdminListProfiles(ctx, store.AdminListProfilesParams{
-				HasAfter: position != "", AfterID: after, RowLimit: int32(limit + 1),
+				HasAfter: hasCursor, MatchKey: matchKey, AfterID: after, RowLimit: int32(limit + 1), RowOffset: offset,
 			})
 		} else {
 			rows, err = s.queries.AdminListProfileDeletions(ctx, store.AdminListProfileDeletionsParams{
-				HasAfter: position != "", AfterID: after, RowLimit: int32(limit + 1),
+				HasAfter: hasCursor, MatchKey: matchKey, AfterID: after, RowLimit: int32(limit + 1), RowOffset: offset,
 			})
 		}
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read admin table rows: %w", err)
 	}
-	var next *string
 	if len(rows) > limit {
 		rows = rows[:limit]
 		cursor := encodeAdminCursor("profile:"+table, rows[len(rows)-1][0])
-		next = &cursor
+		response.NextCursor = &cursor
 	}
-	if rows == nil {
-		rows = [][]string{}
+	if rows != nil {
+		response.Rows = rows
 	}
-	return ListAdminTableRows200JSONResponse{
-		Table: table, Columns: definition.columns, Rows: rows, NextCursor: next,
-	}, nil
+	return response, nil
 }
 
 // ListAdminUsers uses the identity provider rather than treating a profile as

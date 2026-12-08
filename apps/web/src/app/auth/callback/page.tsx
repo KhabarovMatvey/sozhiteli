@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
-import { getUserManager, VERIFY_EMAIL_ACTION } from '@/lib/auth';
+import { completeSignIn, VERIFY_EMAIL_ACTION } from '@/lib/auth';
 
 /** Точка возврата от OIDC-провайдера. */
 export default function AuthCallbackPage() {
@@ -17,12 +17,10 @@ export default function AuthCallbackPage() {
     if (started.current) return;
     started.current = true;
 
-    getUserManager()
-      .signinRedirectCallback()
-      .then(
-        (user) => router.replace(user.state === VERIFY_EMAIL_ACTION ? '/settings' : '/'),
-        () => setFailed(true),
-      );
+    void completeSignIn().then(
+      (user) => router.replace(user.state === VERIFY_EMAIL_ACTION ? '/settings' : '/'),
+      () => setFailed(true),
+    );
   }, [router]);
 
   return (

@@ -51,7 +51,7 @@ WHERE n.request_id = sqlc.arg(request_id) AND n.owner_id = sqlc.arg(owner_id)
 -- name: ListNotifications :many
 SELECT id, request_id, kind, created_at, read_at, sender_id, recipient_id
 FROM visible_notification
-WHERE owner_id = sqlc.arg(owner_id) AND id < sqlc.arg(before_id)
+WHERE owner_id = sqlc.arg(owner_id) AND read_at IS NULL AND id < sqlc.arg(before_id)
 ORDER BY id DESC
 LIMIT sqlc.arg(page_size);
 

@@ -102,7 +102,7 @@ func decodeAdminCursor(table, cursor string) (string, error) {
 	return position.Key, nil
 }
 
-// ListAdminTableRows uses primary-key pagination and never reads private contact values.
+// ListAdminTableRows reads an ordered page or looks up a primary key using static queries.
 func (s *Server) ListAdminTableRows(ctx context.Context, request ListAdminTableRowsRequestObject) (ListAdminTableRowsResponseObject, error) {
 	if err := requireAdmin(ctx); err != nil {
 		return nil, err
@@ -124,26 +124,41 @@ func (s *Server) ListAdminTableRows(ctx context.Context, request ListAdminTableR
 	if size < 1 || size > 50 {
 		return nil, problem.InvalidRequest("limit must be between 1 and 50")
 	}
-	hasCursor := request.Params.Cursor != nil
+	hasCursor, matchKey := request.Params.Cursor != nil, request.Params.Key != nil
+	if hasCursor && (matchKey || request.Params.Offset != nil) {
+		return nil, problem.InvalidRequest("cursor cannot be combined with offset or key")
+	}
+	var offset int64
+	if request.Params.Offset != nil {
+		offset = *request.Params.Offset
+	}
 	var key string
 	var err error
-	if hasCursor {
+	if matchKey {
+		key = *request.Params.Key
+	} else if hasCursor {
 		key, err = decodeAdminCursor(request.Table, *request.Params.Cursor)
 		if err != nil {
 			return nil, err
 		}
 	}
+	response := ListAdminTableRows200JSONResponse{Table: request.Table, Columns: columns, Rows: [][]string{}}
 	records := make([]adminRecord, 0, size+1)
 	switch request.Table {
 	case "candidate":
 		var id uuid.UUID
-		if hasCursor {
+		if hasCursor || matchKey {
 			id, err = uuid.Parse(key)
 		}
 		if err != nil {
+			if matchKey {
+				return response, nil
+			}
 			return nil, problem.InvalidRequest("cursor is not valid for this table")
 		}
-		rows, err := s.queries.ListAdminCandidates(ctx, store.ListAdminCandidatesParams{HasCursor: hasCursor, AfterID: id, PageSize: size + 1})
+		rows, err := s.queries.ListAdminCandidates(ctx, store.ListAdminCandidatesParams{
+			HasCursor: hasCursor, MatchKey: matchKey, AfterID: id, PageSize: size + 1, RowOffset: offset,
+		})
 		if err != nil {
 			return nil, fmt.Errorf("read admin candidates: %w", err)
 		}
@@ -152,13 +167,18 @@ func (s *Server) ListAdminTableRows(ctx context.Context, request ListAdminTableR
 		}
 	case "candidate_view":
 		var id int64
-		if hasCursor {
+		if hasCursor || matchKey {
 			id, err = strconv.ParseInt(key, 10, 64)
 		}
 		if err != nil {
+			if matchKey {
+				return response, nil
+			}
 			return nil, problem.InvalidRequest("cursor is not valid for this table")
 		}
-		rows, err := s.queries.ListAdminCandidateViews(ctx, store.ListAdminCandidateViewsParams{HasCursor: hasCursor, AfterID: id, PageSize: size + 1})
+		rows, err := s.queries.ListAdminCandidateViews(ctx, store.ListAdminCandidateViewsParams{
+			HasCursor: hasCursor, MatchKey: matchKey, AfterID: id, PageSize: size + 1, RowOffset: offset,
+		})
 		if err != nil {
 			return nil, fmt.Errorf("read admin candidate views: %w", err)
 		}
@@ -166,7 +186,12 @@ func (s *Server) ListAdminTableRows(ctx context.Context, request ListAdminTableR
 			records = append(records, adminRecord{key: strconv.FormatInt(row.KeyID, 10), data: row.RowData})
 		}
 	case "sync_state":
-		rows, err := s.queries.ListAdminSyncStates(ctx, store.ListAdminSyncStatesParams{HasCursor: hasCursor, AfterSource: key, PageSize: size + 1})
+		if matchKey && strings.ContainsRune(key, 0) {
+			return response, nil
+		}
+		rows, err := s.queries.ListAdminSyncStates(ctx, store.ListAdminSyncStatesParams{
+			HasCursor: hasCursor, MatchKey: matchKey, AfterSource: key, PageSize: size + 1, RowOffset: offset,
+		})
 		if err != nil {
 			return nil, fmt.Errorf("read admin sync state: %w", err)
 		}
@@ -174,21 +199,20 @@ func (s *Server) ListAdminTableRows(ctx context.Context, request ListAdminTableR
 			records = append(records, adminRecord{key: row.KeySource, data: row.RowData})
 		}
 	}
-	var next *string
 	if len(records) > int(size) {
 		records = records[:size]
 		cursor := encodeAdminCursor(request.Table, records[len(records)-1].key)
-		next = &cursor
+		response.NextCursor = &cursor
 	}
-	rows := make([][]string, 0, len(records))
+	response.Rows = make([][]string, 0, len(records))
 	for _, record := range records {
 		cells, err := adminRowStrings(record.data)
 		if err != nil {
 			return nil, fmt.Errorf("decode admin row: %w", err)
 		}
-		rows = append(rows, cells)
+		response.Rows = append(response.Rows, cells)
 	}
-	return ListAdminTableRows200JSONResponse{Table: request.Table, Columns: columns, Rows: rows, NextCursor: next}, nil
+	return response, nil
 }
 
 func adminRowStrings(raw []byte) ([]string, error) {

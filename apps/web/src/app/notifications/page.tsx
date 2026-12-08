@@ -11,10 +11,17 @@ import Link from 'next/link';
 import { RequireAuth } from '@/components/require-auth';
 import { EmptyState, ErrorMessage, Loading } from '@/components/states';
 import { useApi } from '@/lib/api';
+import { usePageVisible } from '@/lib/visibility';
+import { dismissWebNotification } from '@/lib/web-push';
 
 function Notifications() {
   const api = useApi();
-  const { items, loading, next, problem, reload, markRead } = useNotifications(api.interaction);
+  const visible = usePageVisible();
+  const { items, loading, next, problem, reload, markRead } = useNotifications(
+    api.interaction,
+    visible,
+    dismissWebNotification,
+  );
   const names = useActivityNames(
     api.matching,
     items.map((item) => item.counterpart_id),
@@ -30,7 +37,9 @@ function Notifications() {
       </div>
       {problem && <ErrorMessage problem={problem} />}
       {loading && items.length === 0 && <Loading />}
-      {!loading && !problem && items.length === 0 && <EmptyState icon="🔔" title="Уведомлений пока нет" />}
+      {!loading && !problem && !next && items.length === 0 && (
+        <EmptyState icon="🔔" title="Уведомлений пока нет" />
+      )}
       <ul className="stack activity-list" aria-label="Уведомления">
         {items.map((item) => {
           const href =
@@ -51,7 +60,7 @@ function Notifications() {
                   href={href}
                   className="tile-title"
                   onClick={() => {
-                    if (!item.read) void markRead(item.id);
+                    if (item.kind !== 'chat_message') void markRead(item.id);
                   }}
                 >
                   {notificationLabels[item.kind]}
@@ -61,11 +70,9 @@ function Notifications() {
                   {formatActivityDate(item.created_at)}
                 </p>
               </div>
-              {!item.read && (
-                <button className="btn btn-ghost" type="button" onClick={() => void markRead(item.id)}>
-                  Отметить прочитанным
-                </button>
-              )}
+              <button className="btn btn-ghost" type="button" onClick={() => void markRead(item.id)}>
+                Отметить прочитанным
+              </button>
             </li>
           );
         })}

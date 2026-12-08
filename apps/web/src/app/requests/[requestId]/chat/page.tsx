@@ -13,12 +13,13 @@ import { SafetyActions } from '@/components/safety-actions';
 import { ErrorMessage, Loading } from '@/components/states';
 import { useApi } from '@/lib/api';
 import { usePageVisible } from '@/lib/visibility';
+import { dismissWebChatNotifications } from '@/lib/web-push';
 
 function Chat({ requestId }: { requestId: string }) {
   const api = useApi();
   const router = useRouter();
   const visible = usePageVisible();
-  const chat = useConversation(api.interaction, requestId, visible);
+  const chat = useConversation(api.interaction, requestId, visible, dismissWebChatNotifications);
   const counterpart = chat.unavailable ? undefined : chat.counterpart;
   const photos = useProfilePhotos(api.profile, counterpart && visible ? [counterpart] : []);
   const names = useActivityNames(api.matching, counterpart ? [counterpart] : []);

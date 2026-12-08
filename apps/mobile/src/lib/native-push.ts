@@ -14,6 +14,31 @@ const projectID =
 export const nativePushAvailable =
   Platform.OS !== 'web' && typeof projectID === 'string' && Boolean(projectID);
 
+async function dismissNativePush(matches: (data: Record<string, unknown> | undefined) => boolean) {
+  if (!nativePushAvailable) return;
+  const { getPresentedNotificationsAsync, dismissNotificationAsync } = await import('expo-notifications');
+  const presented = await getPresentedNotificationsAsync();
+  await Promise.all(
+    presented
+      .filter(({ request }) => matches(request.content.data))
+      .map(({ request }) => dismissNotificationAsync(request.identifier)),
+  );
+}
+
+export function dismissNativeNotification(id: string) {
+  return dismissNativePush((data) => data?.notification_id === id);
+}
+
+export function dismissNativeChatNotifications(requestId: string, through: string) {
+  return dismissNativePush(
+    (data) =>
+      data?.kind === 'chat_message' &&
+      data.request_id === requestId &&
+      typeof data.notification_id === 'string' &&
+      data.notification_id <= through,
+  );
+}
+
 export async function nativePushEnabled() {
   return nativePushAvailable && (await SecureStore.getItemAsync(preferenceKey)) === 'yes';
 }

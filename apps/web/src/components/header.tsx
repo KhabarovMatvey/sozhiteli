@@ -3,6 +3,7 @@
 import { useUnreadNotifications } from '@sozhiteli/api-client/activity';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useState } from 'react';
 
 import { useAuth } from '@/lib/auth';
 import { useApi } from '@/lib/api';
@@ -25,6 +26,7 @@ export function Header() {
   const incoming = useIncomingCount();
   const api = useApi();
   const visible = usePageVisible();
+  const [signOutError, setSignOutError] = useState(false);
   const unread = useUnreadNotifications(api.interaction, visible && auth.status === 'authenticated');
 
   const sections = [
@@ -63,13 +65,16 @@ export function Header() {
               type="button"
               className="btn btn-ghost"
               onClick={() => {
+                setSignOutError(false);
                 void disableWebPush(api.interaction)
                   .catch(() => {})
-                  .then(auth.signOut);
+                  .then(auth.signOut)
+                  .catch(() => setSignOutError(true));
               }}
             >
               Выйти
             </button>
+            {signOutError && <span role="alert">Не удалось выйти. Попробуйте ещё раз.</span>}
           </>
         ) : (
           <>

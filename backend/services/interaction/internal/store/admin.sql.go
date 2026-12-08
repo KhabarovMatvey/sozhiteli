@@ -48,14 +48,18 @@ const listAdminContactRequests = `-- name: ListAdminContactRequests :many
 SELECT id AS key_id,
        jsonb_build_array(id, sender_id, recipient_id, status, created_at, responded_at) AS row_data
 FROM contact_request
-WHERE NOT $1::boolean OR id > $2::uuid
+WHERE (NOT $1::boolean OR id > $2::uuid)
+  AND (NOT $3::boolean OR id = $2::uuid)
 ORDER BY id
-LIMIT $3::integer
+LIMIT $5::integer
+OFFSET $4::bigint
 `
 
 type ListAdminContactRequestsParams struct {
 	HasCursor bool
 	AfterID   uuid.UUID
+	MatchKey  bool
+	RowOffset int64
 	PageSize  int32
 }
 
@@ -65,7 +69,13 @@ type ListAdminContactRequestsRow struct {
 }
 
 func (q *Queries) ListAdminContactRequests(ctx context.Context, arg ListAdminContactRequestsParams) ([]ListAdminContactRequestsRow, error) {
-	rows, err := q.db.Query(ctx, listAdminContactRequests, arg.HasCursor, arg.AfterID, arg.PageSize)
+	rows, err := q.db.Query(ctx, listAdminContactRequests,
+		arg.HasCursor,
+		arg.AfterID,
+		arg.MatchKey,
+		arg.RowOffset,
+		arg.PageSize,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -88,14 +98,18 @@ const listAdminContacts = `-- name: ListAdminContacts :many
 SELECT user_id AS key_id,
        jsonb_build_array(user_id, kind, updated_at) AS row_data
 FROM contact
-WHERE NOT $1::boolean OR user_id > $2::uuid
+WHERE (NOT $1::boolean OR user_id > $2::uuid)
+  AND (NOT $3::boolean OR user_id = $2::uuid)
 ORDER BY user_id
-LIMIT $3::integer
+LIMIT $5::integer
+OFFSET $4::bigint
 `
 
 type ListAdminContactsParams struct {
 	HasCursor bool
 	AfterID   uuid.UUID
+	MatchKey  bool
+	RowOffset int64
 	PageSize  int32
 }
 
@@ -105,7 +119,13 @@ type ListAdminContactsRow struct {
 }
 
 func (q *Queries) ListAdminContacts(ctx context.Context, arg ListAdminContactsParams) ([]ListAdminContactsRow, error) {
-	rows, err := q.db.Query(ctx, listAdminContacts, arg.HasCursor, arg.AfterID, arg.PageSize)
+	rows, err := q.db.Query(ctx, listAdminContacts,
+		arg.HasCursor,
+		arg.AfterID,
+		arg.MatchKey,
+		arg.RowOffset,
+		arg.PageSize,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -128,14 +148,18 @@ const listAdminReportRows = `-- name: ListAdminReportRows :many
 SELECT id AS key_id,
        jsonb_build_array(id, reporter_id, reported_id, reason, status, created_at, resolved_at) AS row_data
 FROM report
-WHERE NOT $1::boolean OR id > $2::uuid
+WHERE (NOT $1::boolean OR id > $2::uuid)
+  AND (NOT $3::boolean OR id = $2::uuid)
 ORDER BY id
-LIMIT $3::integer
+LIMIT $5::integer
+OFFSET $4::bigint
 `
 
 type ListAdminReportRowsParams struct {
 	HasCursor bool
 	AfterID   uuid.UUID
+	MatchKey  bool
+	RowOffset int64
 	PageSize  int32
 }
 
@@ -145,7 +169,13 @@ type ListAdminReportRowsRow struct {
 }
 
 func (q *Queries) ListAdminReportRows(ctx context.Context, arg ListAdminReportRowsParams) ([]ListAdminReportRowsRow, error) {
-	rows, err := q.db.Query(ctx, listAdminReportRows, arg.HasCursor, arg.AfterID, arg.PageSize)
+	rows, err := q.db.Query(ctx, listAdminReportRows,
+		arg.HasCursor,
+		arg.AfterID,
+		arg.MatchKey,
+		arg.RowOffset,
+		arg.PageSize,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -168,15 +198,19 @@ const listAdminUserBlocks = `-- name: ListAdminUserBlocks :many
 SELECT (blocker_id::text || '/' || blocked_id::text)::text AS key_id,
        jsonb_build_array(blocker_id, blocked_id, created_at) AS row_data
 FROM user_block
-WHERE NOT $1::boolean OR (blocker_id, blocked_id) > ($2::uuid, $3::uuid)
+WHERE (NOT $1::boolean OR (blocker_id, blocked_id) > ($2::uuid, $3::uuid))
+  AND (NOT $4::boolean OR (blocker_id, blocked_id) = ($2::uuid, $3::uuid))
 ORDER BY blocker_id, blocked_id
-LIMIT $4::integer
+LIMIT $6::integer
+OFFSET $5::bigint
 `
 
 type ListAdminUserBlocksParams struct {
 	HasCursor    bool
 	AfterBlocker uuid.UUID
 	AfterBlocked uuid.UUID
+	MatchKey     bool
+	RowOffset    int64
 	PageSize     int32
 }
 
@@ -191,6 +225,8 @@ func (q *Queries) ListAdminUserBlocks(ctx context.Context, arg ListAdminUserBloc
 		arg.HasCursor,
 		arg.AfterBlocker,
 		arg.AfterBlocked,
+		arg.MatchKey,
+		arg.RowOffset,
 		arg.PageSize,
 	)
 	if err != nil {

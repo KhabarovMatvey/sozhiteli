@@ -98,4 +98,38 @@ func TestAdminDatabaseAndStaticTablesUseKeysetPagination(t *testing.T) {
 			t.Errorf("city key=%s at page %d", got, expected)
 		}
 	}
+
+	for _, check := range []struct {
+		query string
+		count int
+		key   string
+	}{
+		{query: "limit=10&offset=1110", count: 7},
+		{query: "key=1078", count: 1, key: "1078"},
+		{query: "key=invalid-id"},
+		{query: "limit=10&offset=1120"},
+	} {
+		req, rec := f.do(http.MethodGet, "/v1/admin/tables/city?"+check.query, token, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status=%d body=%s", check.query, rec.Code, rec.Body.String())
+		}
+		openapitest.AssertResponse(t, f.spec, req, rec)
+		var result api.AdminTableRows
+		if err := json.Unmarshal(rec.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		if result.Rows == nil || len(result.Rows) != check.count || result.NextCursor != nil {
+			t.Fatalf("%s: unexpected page %+v", check.query, result)
+		}
+		if check.key != "" && result.Rows[0][0] != check.key {
+			t.Fatalf("%s: key=%s, want %s", check.query, result.Rows[0][0], check.key)
+		}
+	}
+
+	for _, query := range []string{"offset=-1", "offset=0&cursor=" + firstCursor, "key=" + ids[0] + "&cursor=" + firstCursor} {
+		_, rec := f.do(http.MethodGet, "/v1/admin/tables/profile?"+query, token, "")
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("%s: status=%d, want 400", query, rec.Code)
+		}
+	}
 }

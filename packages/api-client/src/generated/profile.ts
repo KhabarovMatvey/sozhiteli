@@ -1075,6 +1075,10 @@ export interface operations {
         limit?: components['parameters']['AdminLimit'];
         /** @description Непрозрачный курсор предыдущей страницы; связан с таблицей или поиском */
         cursor?: components['parameters']['AdminCursor'];
+        /** @description Число строк, пропускаемых в порядке первичного ключа. Нельзя передавать вместе с cursor. */
+        offset?: number;
+        /** @description Полный первичный ключ для точного поиска. Нельзя передавать вместе с cursor. */
+        key?: string;
       };
       header?: never;
       path: {

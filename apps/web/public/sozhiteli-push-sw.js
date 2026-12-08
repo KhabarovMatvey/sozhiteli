@@ -16,7 +16,7 @@ self.addEventListener('push', (event) => {
       body: typeof alert.body === 'string' ? alert.body : 'У вас новое уведомление.',
       icon: '/uzhivemsya-mark.svg',
       tag: id ? `${alert.kind}-${id}` : 'sozhiteli',
-      data: { path },
+      data: { path, requestId: id, kind: alert.kind, id: alert.notification_id },
     }),
   );
 });

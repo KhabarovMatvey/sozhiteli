@@ -19,23 +19,29 @@ SELECT ARRAY[user_id::text, display_name, birth_year::text, gender, occupation,
              questionnaire_version::text, habits::text, search_status,
              created_at::text, updated_at::text, feed_version::text]::text[] AS cells
 FROM profile
-WHERE NOT sqlc.arg(has_after)::boolean OR user_id > sqlc.arg(after_id)::uuid
+WHERE (NOT sqlc.arg(has_after)::boolean OR user_id > sqlc.arg(after_id)::uuid)
+  AND (NOT sqlc.arg(match_key)::boolean OR user_id = sqlc.arg(after_id)::uuid)
 ORDER BY user_id
-LIMIT sqlc.arg(row_limit)::integer;
+LIMIT sqlc.arg(row_limit)::integer
+OFFSET sqlc.arg(row_offset)::bigint;
 
 -- name: AdminListCities :many
 SELECT ARRAY[id::text, name, region]::text[] AS cells
 FROM city
-WHERE NOT sqlc.arg(has_after)::boolean OR id > sqlc.arg(after_id)::smallint
+WHERE (NOT sqlc.arg(has_after)::boolean OR id > sqlc.arg(after_id)::smallint)
+  AND (NOT sqlc.arg(match_key)::boolean OR id = sqlc.arg(after_id)::smallint)
 ORDER BY id
-LIMIT sqlc.arg(row_limit)::integer;
+LIMIT sqlc.arg(row_limit)::integer
+OFFSET sqlc.arg(row_offset)::bigint;
 
 -- name: AdminListProfileDeletions :many
 SELECT ARRAY[user_id::text, feed_version::text, deleted_at::text]::text[] AS cells
 FROM profile_deletion
-WHERE NOT sqlc.arg(has_after)::boolean OR user_id > sqlc.arg(after_id)::uuid
+WHERE (NOT sqlc.arg(has_after)::boolean OR user_id > sqlc.arg(after_id)::uuid)
+  AND (NOT sqlc.arg(match_key)::boolean OR user_id = sqlc.arg(after_id)::uuid)
 ORDER BY user_id
-LIMIT sqlc.arg(row_limit)::integer;
+LIMIT sqlc.arg(row_limit)::integer
+OFFSET sqlc.arg(row_offset)::bigint;
 
 -- name: AdminSearchProfiles :many
 -- Анкеты для администратора. Keyset по user_id; поиск по части имени без учёта

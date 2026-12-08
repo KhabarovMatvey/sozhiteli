@@ -4,15 +4,23 @@ import {
   useActivityNames,
   useNotifications,
 } from '@sozhiteli/api-client/activity';
-import { Redirect, router } from 'expo-router';
+import { Redirect, router, useIsFocused } from 'expo-router';
 
 import { Button, ErrorBox, Loading, Note, Panel, Screen, T } from '@/components/ui';
 import { useApi } from '@/lib/api';
+import { useAppActive } from '@/lib/app-active';
 import { useAuth } from '@/lib/auth';
+import { dismissNativeNotification } from '@/lib/native-push';
 
 function Notifications() {
   const api = useApi();
-  const { items, loading, next, problem, reload, markRead } = useNotifications(api.interaction);
+  const focused = useIsFocused();
+  const foreground = useAppActive();
+  const { items, loading, next, problem, reload, markRead } = useNotifications(
+    api.interaction,
+    focused && foreground,
+    dismissNativeNotification,
+  );
   const names = useActivityNames(
     api.matching,
     items.map((item) => item.counterpart_id),
@@ -23,7 +31,7 @@ function Notifications() {
       <Button title="Обновить" disabled={loading} onPress={() => reload()} />
       {problem && <ErrorBox problem={problem} />}
       {loading && items.length === 0 && <Loading />}
-      {!loading && !problem && items.length === 0 && (
+      {!loading && !problem && !next && items.length === 0 && (
         <Note kind="empty" icon="🔔">
           Уведомлений пока нет
         </Note>
@@ -35,10 +43,10 @@ function Notifications() {
             {formatActivityDate(item.created_at)}
           </T>
           <Button
-            primary={!item.read}
+            primary
             title="Открыть"
             onPress={() => {
-              if (!item.read) void markRead(item.id);
+              if (item.kind !== 'chat_message') void markRead(item.id);
               if (item.kind === 'chat_message' || item.kind === 'request_accepted') {
                 router.push({ pathname: '/chat/[requestId]', params: { requestId: item.request_id } });
               } else {
@@ -53,7 +61,7 @@ function Notifications() {
               }
             }}
           />
-          {!item.read && <Button title="Отметить прочитанным" onPress={() => void markRead(item.id)} />}
+          <Button title="Отметить прочитанным" onPress={() => void markRead(item.id)} />
         </Panel>
       ))}
       {next && <Button title="Показать ещё" disabled={loading} onPress={() => reload(next)} />}

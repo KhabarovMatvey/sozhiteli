@@ -26,12 +26,20 @@ import {
 
 import { LoginWebView } from '@/components/login-webview';
 
+import { useAppActive } from './app-active';
 import { config } from './config';
 import { readRefreshToken, saveRefreshToken } from './token-store';
 
 WebBrowser.maybeCompleteAuthSession();
 
 const redirectUri = AuthSession.makeRedirectUri({ scheme: config.scheme, path: 'auth/callback' });
+const scopes = ['openid', 'offline_access'];
+const oidcEndpoint = `${config.oidcIssuer}/protocol/openid-connect`;
+const discovery = {
+  authorizationEndpoint: `${oidcEndpoint}/auth`,
+  tokenEndpoint: `${oidcEndpoint}/token`,
+  revocationEndpoint: `${oidcEndpoint}/revoke`,
+};
 
 export type AuthStatus = 'loading' | 'anonymous' | 'authenticated';
 
@@ -48,12 +56,12 @@ export interface AuthState {
 const AuthContext = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const discovery = AuthSession.useAutoDiscovery(config.oidcIssuer);
+  const active = useAppActive();
   const [request, , promptAsync] = AuthSession.useAuthRequest(
     {
       clientId: config.oidcClientId,
       redirectUri,
-      scopes: ['openid'],
+      scopes,
       responseType: AuthSession.ResponseType.Code,
       usePKCE: true,
     },
@@ -67,6 +75,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const finishLogin = useRef<((url: string | null) => void) | null>(null);
   // Токены живут в ref: их смена не должна перерисовывать дерево компонентов.
   const tokens = useRef<AuthSession.TokenResponse | null>(null);
+  const refreshing = useRef<Promise<string | null> | null>(null);
+  const signingOut = useRef(false);
 
   const store = useCallback(async (next: AuthSession.TokenResponse | null) => {
     tokens.current = next;
@@ -78,37 +88,49 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  // Восстановление сессии при запуске по сохранённому refresh token.
+  // Одно обновление для всех запросов и восстановления после запуска.
+  const refreshSession = useCallback(
+    (current: AuthSession.TokenResponse | null) => {
+      refreshing.current ??= (async () => {
+        const refreshToken = current ? current.refreshToken : await readRefreshToken();
+        if (!refreshToken) {
+          await store(null);
+          return null;
+        }
+        try {
+          const renewed = await AuthSession.refreshAsync(
+            { clientId: config.oidcClientId, refreshToken },
+            discovery,
+          );
+          renewed.refreshToken ??= refreshToken;
+          await store(renewed);
+          return renewed.accessToken;
+        } catch (error) {
+          if (error instanceof AuthSession.TokenError && error.params.error === 'invalid_grant') {
+            await store(null);
+            return null;
+          }
+          if (current && AuthSession.TokenResponse.isTokenFresh(current, 0)) return current.accessToken;
+          throw error;
+        }
+      })().finally(() => {
+        refreshing.current = null;
+      });
+      return refreshing.current;
+    },
+    [store],
+  );
+
   useEffect(() => {
-    if (!discovery || status !== 'loading') {
-      return;
-    }
-    let cancelled = false;
-    (async () => {
-      // Сбой хранилища не должен оставлять приложение в бесконечной загрузке.
-      const refreshToken = await readRefreshToken().catch(() => null);
-      if (!refreshToken) {
-        if (!cancelled) setStatus('anonymous');
-        return;
-      }
-      try {
-        const restored = await AuthSession.refreshAsync(
-          { clientId: config.oidcClientId, refreshToken },
-          discovery,
-        );
-        if (!cancelled) await store(restored);
-      } catch {
-        if (!cancelled) await store(null);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [discovery, status, store]);
+    if (!active || status !== 'loading') return;
+    const restore = () => void refreshSession(null).catch(() => {});
+    restore();
+    const retry = setInterval(restore, 5_000);
+    return () => clearInterval(retry);
+  }, [active, refreshSession, status]);
 
   const exchange = useCallback(
     async (code: string, codeVerifier: string) => {
-      if (!discovery) return;
       const exchanged = await AuthSession.exchangeCodeAsync(
         {
           clientId: config.oidcClientId,
@@ -120,13 +142,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       );
       await store(exchanged);
     },
-    [discovery, store],
+    [store],
   );
 
   const runSignIn = useCallback(async () => {
-    if (!discovery) {
-      throw new Error('Сервер входа недоступен: проверьте интернет и попробуйте ещё раз.');
-    }
     if (Platform.OS === 'web') {
       // В браузере встроенного окна нет: обычное всплывающее окно.
       if (!request) return;
@@ -140,7 +159,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const fresh = new AuthSession.AuthRequest({
       clientId: config.oidcClientId,
       redirectUri,
-      scopes: ['openid'],
+      scopes,
       responseType: AuthSession.ResponseType.Code,
       usePKCE: true,
     });
@@ -162,7 +181,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       throw new Error(result.error?.description ?? 'Провайдер входа вернул ошибку.');
     }
     throw new Error(`Вход не завершён (${result.type}).`);
-  }, [discovery, request, promptAsync, exchange]);
+  }, [request, promptAsync, exchange]);
 
   const signIn = useCallback(async () => {
     setSignInError(null);
@@ -175,57 +194,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [runSignIn]);
 
   const signOut = useCallback(async () => {
-    const refreshToken = tokens.current?.refreshToken;
-    await store(null);
-    if (refreshToken && discovery?.revocationEndpoint) {
-      // Отзыв на сервере - по возможности: локально сессия уже завершена.
-      await AuthSession.revokeAsync(
-        {
-          clientId: config.oidcClientId,
-          token: refreshToken,
-          tokenTypeHint: AuthSession.TokenTypeHint.RefreshToken,
-        },
-        discovery,
-      ).catch(() => undefined);
+    if (signingOut.current) return;
+    signingOut.current = true;
+    try {
+      await refreshing.current?.catch(() => undefined);
+      const refreshToken = tokens.current?.refreshToken;
+      await store(null);
+      if (refreshToken) {
+        await AuthSession.revokeAsync(
+          {
+            clientId: config.oidcClientId,
+            token: refreshToken,
+            tokenTypeHint: AuthSession.TokenTypeHint.RefreshToken,
+          },
+          discovery,
+        ).catch(() => undefined);
+      }
+    } finally {
+      signingOut.current = false;
     }
-  }, [discovery, store]);
-
-  // Одно обновление на все одновременные запросы: refresh token одноразовый
-  // (ротация в Keycloak), и второе параллельное обновление тем же токеном
-  // получало отказ и выходило из аккаунта сразу после входа.
-  const refreshing = useRef<Promise<string | null> | null>(null);
+  }, [store]);
 
   const getAccessToken = useCallback(async () => {
     const current = tokens.current;
-    if (!current) {
-      return null;
-    }
+    if (!current || signingOut.current) return null;
     // Свой запас вместо стандартных 10 минут expo-auth-session: access token
     // живёт 5 минут, и со стандартным запасом он «устаревал» сразу при выдаче.
     if (AuthSession.TokenResponse.isTokenFresh(current, -30)) {
       return current.accessToken;
     }
-    if (!discovery || !current.refreshToken) {
-      await store(null);
-      return null;
-    }
-    if (!refreshing.current) {
-      refreshing.current = current
-        .refreshAsync({ clientId: config.oidcClientId }, discovery)
-        .then(async (refreshed) => {
-          await store(refreshed);
-          return refreshed.accessToken;
-        })
-        .catch(async () => {
-          await store(null);
-          return null;
-        })
-        .finally(() => {
-          refreshing.current = null;
-        });
-    }
-    return refreshing.current;
-  }, [discovery, store]);
+    return refreshSession(current);
+  }, [refreshSession]);
 
   const value = useMemo<AuthState>(
     () => ({ status, signInError, signIn, signOut, getAccessToken }),

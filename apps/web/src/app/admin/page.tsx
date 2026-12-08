@@ -299,7 +299,7 @@ function ReportsPanel({
       ) : (
         state.data && (
           <>
-            <div className="admin-table-scroll">
+            <div className="admin-table-scroll" role="region" aria-label="Таблица жалоб" tabIndex={0}>
               <table className="admin-table">
                 <thead>
                   <tr>
@@ -583,7 +583,7 @@ function UsersPanel({
       ) : (
         state.data && (
           <>
-            <div className="admin-table-scroll">
+            <div className="admin-table-scroll" role="region" aria-label="Таблица пользователей" tabIndex={0}>
               <table className="admin-table">
                 <thead>
                   <tr>
@@ -668,58 +668,165 @@ function UsersPanel({
   );
 }
 
-function TableData({ service, table, revision }: { service: Service; table: string; revision: number }) {
+const tablePageSize = 20;
+
+function TableData({
+  service,
+  table,
+  revision,
+}: {
+  service: Service;
+  table: Database['tables'][number];
+  revision: number;
+}) {
   const api = useApi();
-  const [cursor, setCursor] = useState<string | undefined>();
-  const [history, setHistory] = useState<(string | undefined)[]>([]);
+  const [draft, setDraft] = useState('');
+  const [lookupKey, setLookupKey] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageInput, setPageInput] = useState('1');
+  const name = table.name;
   const load = useCallback(async (): Promise<QueryResult<Rows>> => {
-    const params = { path: { table }, query: { limit: 20, cursor } };
+    const query = { limit: tablePageSize, offset: (page - 1) * tablePageSize, key: lookupKey || undefined };
+    const params = { path: { table: name }, query };
     if (service === 'profile') {
-      if (table !== 'profile' && table !== 'city' && table !== 'profile_deletion') return {};
-      return api.profile.GET('/v1/admin/tables/{table}', { params: { ...params, path: { table } } });
+      if (name !== 'profile' && name !== 'city' && name !== 'profile_deletion') return {};
+      return api.profile.GET('/v1/admin/tables/{table}', { params: { path: { table: name }, query } });
     }
     if (service === 'matching') return api.matching.GET('/v1/admin/tables/{table}', { params });
     return api.interaction.GET('/v1/admin/tables/{table}', { params });
-  }, [api, service, table, cursor]);
-  const state = useAdminQuery<Rows>(JSON.stringify([service, table, cursor, revision]), load);
-  function page(direction: 'previous' | 'next', next?: string) {
-    if (direction === 'next') {
-      setHistory([...history, cursor]);
-      setCursor(next);
-    } else {
-      setCursor(history.at(-1));
-      setHistory(history.slice(0, -1));
-    }
+  }, [api, service, name, page, lookupKey]);
+  const state = useAdminQuery<Rows>(JSON.stringify([service, name, page, lookupKey, revision]), load);
+  const hasNext = Boolean(state.data?.next_cursor);
+  const pageCount = Math.max(page + Number(hasNext), Math.ceil(table.row_count / tablePageSize));
+  const keyColumns = name === 'user_block' ? 'blocker_id/blocked_id' : table.columns[0];
+
+  function showPage(number: number) {
+    setPage(number);
+    setPageInput(String(number));
   }
-  if (state.loading) return <Loading text="Загружаем строки…" />;
-  if (state.failed) return <QueryError state={state} />;
-  if (!state.data) return null;
+
   return (
     <div className="stack">
-      <div className="admin-table-scroll">
-        <table className="admin-table">
-          <thead>
-            <tr>
-              {state.data.columns.map((column) => (
-                <th key={column}>{column}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {state.data.rows.map((row, index) => (
-              <tr key={index}>
-                {row.map((cell, column) => (
-                  <td className="admin-cell" key={column}>
-                    {cell}
-                  </td>
+      <form
+        className="admin-search"
+        onSubmit={(event) => {
+          event.preventDefault();
+          setLookupKey(draft.trim());
+          showPage(1);
+        }}
+      >
+        <label className="admin-search-field">
+          <span className="small muted">Поиск по первичному ключу</span>
+          <input
+            className="input"
+            type="search"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            placeholder={keyColumns}
+            maxLength={128}
+            autoComplete="off"
+            spellCheck={false}
+          />
+        </label>
+        <button className="btn btn-primary" type="submit">
+          Найти
+        </button>
+        {(draft || lookupKey) && (
+          <button
+            className="btn btn-ghost"
+            type="button"
+            onClick={() => {
+              setDraft('');
+              setLookupKey('');
+              showPage(1);
+            }}
+          >
+            Сбросить
+          </button>
+        )}
+      </form>
+      {state.loading ? (
+        <Loading text="Загружаем строки…" />
+      ) : state.failed ? (
+        <QueryError state={state} />
+      ) : state.data?.rows.length ? (
+        <div className="admin-table-scroll" role="region" aria-label={table.label} tabIndex={0}>
+          <table className="admin-table">
+            <thead>
+              <tr>
+                {state.data.columns.map((column) => (
+                  <th scope="col" key={column}>
+                    {column}
+                  </th>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {state.data.rows.length === 0 && <p className="muted">В этой таблице пока нет записей.</p>}
-      <Pagination next={state.data.next_cursor} history={history} onPage={page} />
+            </thead>
+            <tbody>
+              {state.data.rows.map((row, index) => (
+                <tr key={index}>
+                  {row.map((cell, column) => (
+                    <td className="admin-cell" key={column}>
+                      {cell}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="muted" role="status">
+          {lookupKey ? 'По этому ключу ничего не найдено.' : 'На этой странице нет записей.'}
+        </p>
+      )}
+      {!lookupKey && pageCount > 1 && (
+        <nav className="admin-pagination" aria-label="Страницы таблицы">
+          <div className="row">
+            <button
+              type="button"
+              className="btn btn-ghost"
+              disabled={page === 1 || state.loading}
+              onClick={() => showPage(page - 1)}
+            >
+              ← Назад
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              disabled={!hasNext || state.loading}
+              onClick={() => showPage(page + 1)}
+            >
+              Далее →
+            </button>
+          </div>
+          <form
+            className="admin-page-jump"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const target = Number(pageInput);
+              if (Number.isSafeInteger(target) && target >= 1 && target <= pageCount) showPage(target);
+            }}
+          >
+            <label>
+              <span className="small muted">Страница</span>
+              <input
+                className="input"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={pageCount}
+                required
+                value={pageInput}
+                onChange={(event) => setPageInput(event.target.value)}
+              />
+            </label>
+            <span className="small muted">из {pageCount}</span>
+            <button type="submit" className="btn btn-ghost" disabled={state.loading}>
+              Перейти
+            </button>
+          </form>
+        </nav>
+      )}
     </div>
   );
 }
@@ -767,7 +874,7 @@ function DatabasePanel({ service, revision }: { service: Service; revision: numb
           <TableData
             key={`${service}-${table.name}-${revision}`}
             service={service}
-            table={table.name}
+            table={table}
             revision={revision}
           />
         </>
@@ -948,7 +1055,7 @@ function ProfilesPanel({
       ) : (
         state.data && (
           <>
-            <div className="admin-table-scroll">
+            <div className="admin-table-scroll" role="region" aria-label="Таблица анкет" tabIndex={0}>
               <table className="admin-table">
                 <thead>
                   <tr>

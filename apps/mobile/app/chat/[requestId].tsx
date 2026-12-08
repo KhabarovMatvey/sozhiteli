@@ -22,6 +22,7 @@ import { Avatar, Button, ErrorBox, Loading, Screen, T, useTheme } from '@/compon
 import { useApi } from '@/lib/api';
 import { useAppActive } from '@/lib/app-active';
 import { useAuth } from '@/lib/auth';
+import { dismissNativeChatNotifications } from '@/lib/native-push';
 
 type Row = ReturnType<typeof presentChatMessages>[number];
 const maintainPosition = { minIndexForVisible: 0, autoscrollToTopThreshold: 64 };
@@ -30,7 +31,12 @@ function Chat({ requestId }: { requestId: string }) {
   const api = useApi();
   const foreground = useAppActive();
   const focused = useIsFocused();
-  const chat = useConversation(api.interaction, requestId, foreground && focused);
+  const chat = useConversation(
+    api.interaction,
+    requestId,
+    foreground && focused,
+    dismissNativeChatNotifications,
+  );
   const counterpart = chat.unavailable ? undefined : chat.counterpart;
   const photos = useProfilePhotos(api.profile, counterpart && focused && foreground ? [counterpart] : []);
   const names = useActivityNames(api.matching, counterpart ? [counterpart] : []);

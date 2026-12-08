@@ -144,8 +144,12 @@ export function useUnreadNotifications(api: Interaction, active: boolean) {
     if (!active) return;
     const controller = new AbortController();
     let loading = false;
+    let queued = false;
     const load = async () => {
-      if (loading) return;
+      if (loading) {
+        queued = true;
+        return;
+      }
       loading = true;
       try {
         const { data } = await api.GET('/v1/notifications', {
@@ -157,6 +161,10 @@ export function useUnreadNotifications(api: Interaction, active: boolean) {
         // A temporary connection failure leaves the latest count visible.
       } finally {
         loading = false;
+        if (queued && !controller.signal.aborted) {
+          queued = false;
+          void load();
+        }
       }
     };
     void load();
@@ -171,7 +179,11 @@ export function useUnreadNotifications(api: Interaction, active: boolean) {
   return unread;
 }
 
-export function useNotifications(api: Interaction) {
+export function useNotifications(
+  api: Interaction,
+  active: boolean,
+  dismissPush: (id: string) => Promise<void>,
+) {
   const [items, setItems] = useState<Notification[]>([]);
   const [next, setNext] = useState<string>();
   const [loading, setLoading] = useState(true);
@@ -191,9 +203,7 @@ export function useNotifications(api: Interaction) {
           return;
         }
         setItems((items) => {
-          const page = data.items.map((item) =>
-            readIds.current.has(item.id) ? { ...item, read: true } : item,
-          );
+          const page = data.items.filter((item) => !item.read && !readIds.current.has(item.id));
           return before ? [...items, ...page] : page;
         });
         setNext(data.next_cursor);
@@ -208,10 +218,11 @@ export function useNotifications(api: Interaction) {
   );
 
   useEffect(() => {
+    if (!active) return;
     const controller = new AbortController();
     void load(undefined, controller.signal);
     return () => controller.abort();
-  }, [load]);
+  }, [active, load]);
 
   function reload(before?: string) {
     if (loading) return;
@@ -229,9 +240,10 @@ export function useNotifications(api: Interaction) {
         return;
       }
       readIds.current.add(id);
-      setItems((items) => items.map((item) => (item.id === id ? { ...item, read: true } : item)));
+      setItems((items) => items.filter((item) => item.id !== id));
       setProblem(undefined);
       refreshUnreadNotifications();
+      void dismissPush(id).catch(() => {});
     } catch {
       setProblem(networkProblem);
     }
@@ -260,7 +272,12 @@ function accessDenied(problem?: Problem) {
   );
 }
 
-export function useConversation(api: Interaction, requestId: string, active: boolean) {
+export function useConversation(
+  api: Interaction,
+  requestId: string,
+  active: boolean,
+  dismissChatPush: (requestId: string, through: string) => Promise<void>,
+) {
   const [items, setItems] = useState<Message[]>([]);
   const [counterpart, setCounterpart] = useState<string>();
   const [older, setOlder] = useState<string>();
@@ -269,6 +286,7 @@ export function useConversation(api: Interaction, requestId: string, active: boo
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [sending, setSending] = useState(false);
   const latest = useRef<string>(undefined);
+  const pendingRead = useRef<string>(undefined);
   const reading = useRef<{ signal?: AbortSignal }>(undefined);
   const pending = useRef<{ text: string; id: string }>(undefined);
   const posting = useRef(false);
@@ -295,27 +313,33 @@ export function useConversation(api: Interaction, requestId: string, active: boo
         }
         setCounterpart(data.counterpart_id);
         if (data.items.length > 0) setItems((current) => mergeMessages(current, data.items));
-        if (data.read_through && !before) {
-          void api
-            .PUT('/v1/chats/{request_id}/read', {
-              params: { path: { request_id: requestId } },
-              body: { through: data.read_through },
-              signal,
-            })
-            .then(({ response }) => {
-              if (response.ok) refreshUnreadNotifications();
-            })
-            .catch(() => {});
-        }
         setProblem(undefined);
         setSendProblem((current) => (accessDenied(current) ? undefined : current));
+        if (!before && active) {
+          pendingRead.current = data.read_through ?? pendingRead.current;
+          const through = pendingRead.current;
+          if (through) {
+            const result = await api
+              .PUT('/v1/chats/{request_id}/read', {
+                params: { path: { request_id: requestId } },
+                body: { through },
+                signal,
+              })
+              .catch(() => undefined);
+            if (result?.response.ok) {
+              if (pendingRead.current === through) pendingRead.current = undefined;
+              refreshUnreadNotifications();
+              void dismissChatPush(requestId, through).catch(() => {});
+            }
+          }
+        }
       } catch {
         if (!signal?.aborted) setProblem(networkProblem);
       } finally {
         if (reading.current === currentRead) reading.current = undefined;
       }
     },
-    [api, requestId],
+    [active, api, dismissChatPush, requestId],
   );
 
   useEffect(() => {

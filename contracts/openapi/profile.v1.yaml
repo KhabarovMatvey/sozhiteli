@@ -364,6 +364,21 @@ paths:
             enum: [profile, city, profile_deletion]
         - $ref: '#/components/parameters/AdminLimit'
         - $ref: '#/components/parameters/AdminCursor'
+        - name: offset
+          in: query
+          description: Число строк, пропускаемых в порядке первичного ключа. Нельзя передавать вместе с cursor.
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+        - name: key
+          in: query
+          description: >-
+            Полный первичный ключ для точного поиска. Нельзя передавать вместе с cursor.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
       responses:
         '200':
           description: Строки в порядке первичного ключа; значения представлены строками

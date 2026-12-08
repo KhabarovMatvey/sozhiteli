@@ -42,7 +42,7 @@ func TestNotificationsFollowContactAndAgreementChanges(t *testing.T) {
 	_, rec = f.doAs(receiver.token, http.MethodPut, mark, "")
 	expect(t, rec, http.StatusNoContent, "")
 	inbox = notificationPage(t, f, receiver, "")
-	if inbox.UnreadCount != 0 || !inbox.Items[0].Read {
+	if inbox.UnreadCount != 0 || len(inbox.Items) != 0 {
 		t.Fatalf("read notification = %+v", inbox)
 	}
 
@@ -215,5 +215,10 @@ func TestChatInboxReadDoesNotMarkFutureMessages(t *testing.T) {
 	items := decode[api.ChatInbox](t, listed).Items
 	if len(items) != 1 || items[0].UnreadCount != 1 || items[0].LastMessage == nil || items[0].LastMessage.Text != "Новое" {
 		t.Fatalf("chat list after marking an earlier message: %+v", items)
+	}
+	inbox := notificationPage(t, f, recipient, "")
+	if inbox.UnreadCount != 2 || len(inbox.Items) != 2 || inbox.Items[0].Id == *marker ||
+		inbox.Items[0].Kind != api.NotifyChatMessage || inbox.Items[1].Kind != api.NotifyRequestReceived {
+		t.Fatalf("inbox after reading an earlier message: %+v", inbox)
 	}
 }

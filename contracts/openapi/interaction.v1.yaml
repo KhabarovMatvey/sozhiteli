@@ -124,6 +124,7 @@ paths:
       tags: [notifications]
       operationId: readChat
       summary: Отметить сообщения диалога прочитанными до полученной отметки
+      description: Уведомления о прочитанных сообщениях исчезают из списка.
       x-implementation-status: implemented
       parameters:
         - $ref: '#/components/parameters/RequestId'
@@ -178,7 +179,8 @@ paths:
     get:
       tags: [notifications]
       operationId: listNotifications
-      summary: Последние уведомления и количество непрочитанных
+      summary: Непрочитанные уведомления и их количество
+      description: В список и счётчик входят только непрочитанные уведомления по видимым запросам.
       x-implementation-status: implemented
       parameters:
         - $ref: '#/components/parameters/BeforeId'
@@ -201,6 +203,7 @@ paths:
       tags: [notifications]
       operationId: readNotification
       summary: Отметить своё уведомление прочитанным
+      description: После прочтения уведомление исчезает из списка.
       x-implementation-status: implemented
       parameters:
         - name: notification_id
@@ -338,6 +341,22 @@ paths:
           schema:
             type: string
             maxLength: 512
+        - name: offset
+          in: query
+          description: Число строк, пропускаемых в порядке первичного ключа. Нельзя передавать вместе с cursor.
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+        - name: key
+          in: query
+          description: >-
+            Полный первичный ключ для точного поиска. Нельзя передавать вместе с cursor.
+            Для user_block используйте формат blocker_id/blocked_id.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
       responses:
         '200':
           description: Строки в порядке первичного ключа; значения ячеек приведены к строкам

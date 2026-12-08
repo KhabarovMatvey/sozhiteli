@@ -241,7 +241,7 @@ services:
 
   # Web-приложение в production-сборке. Запускается только с профилем app
   # (npm run app:up), чтобы не занимать порт 3000 при `npm run web:dev`.
-  # Браузер сам ходит в edge и Keycloak, поэтому сеть backend контейнеру не нужна.
+  # Браузер ходит в edge, а сервер web обновляет сессию напрямую через Keycloak.
   web:
     profiles: [app]
     build:
@@ -253,6 +253,8 @@ services:
         NEXT_PUBLIC_OIDC_CLIENT_ID: sozhiteli-web
     image: sozhiteli/web:dev
     restart: unless-stopped
+    environment:
+      OIDC_BACKCHANNEL_AUTHORITY: http://keycloak:8080/realms/sozhiteli
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
@@ -268,7 +270,7 @@ services:
     depends_on:
       edge:
         condition: service_healthy
-    networks: [frontend]
+    networks: [frontend, backend]
 
 networks:
   frontend:

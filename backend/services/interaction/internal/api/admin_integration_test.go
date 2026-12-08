@@ -70,6 +70,15 @@ func TestAdminInteractionPagesKeepContactsPrivate(t *testing.T) {
 		if strings.Contains(rec.Body.String(), "private_handle") {
 			t.Fatal("private contact leaked on second page")
 		}
+		for _, query := range []string{"limit=1&offset=1", "key=" + url.QueryEscape(strings.ToUpper(last.Rows[0][0]))} {
+			req, rec := f.doAs(admin, http.MethodGet, "/v1/admin/tables/"+table+"?"+query, "")
+			expect(t, rec, http.StatusOK, "")
+			openapitest.AssertResponse(t, f.spec, req, rec)
+			result := decode[api.AdminTableRows](t, rec)
+			if len(result.Rows) != 1 || result.NextCursor != nil || !slices.Equal(result.Rows[0], last.Rows[0]) {
+				t.Fatalf("%s?%s returned %+v, want %+v", table, query, result, last)
+			}
+		}
 	}
 
 	_, rec = f.doAs(f.token, http.MethodGet, "/v1/admin/tables/contact", "")

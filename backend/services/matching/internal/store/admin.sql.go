@@ -45,14 +45,18 @@ const listAdminCandidateViews = `-- name: ListAdminCandidateViews :many
 SELECT id AS key_id,
        jsonb_build_array(id, viewer_id, candidate_id, matched_count, compared_count, viewed_at) AS row_data
 FROM candidate_view
-WHERE NOT $1::boolean OR id > $2::bigint
+WHERE (NOT $1::boolean OR id > $2::bigint)
+  AND (NOT $3::boolean OR id = $2::bigint)
 ORDER BY id
-LIMIT $3::integer
+LIMIT $5::integer
+OFFSET $4::bigint
 `
 
 type ListAdminCandidateViewsParams struct {
 	HasCursor bool
 	AfterID   int64
+	MatchKey  bool
+	RowOffset int64
 	PageSize  int32
 }
 
@@ -62,7 +66,13 @@ type ListAdminCandidateViewsRow struct {
 }
 
 func (q *Queries) ListAdminCandidateViews(ctx context.Context, arg ListAdminCandidateViewsParams) ([]ListAdminCandidateViewsRow, error) {
-	rows, err := q.db.Query(ctx, listAdminCandidateViews, arg.HasCursor, arg.AfterID, arg.PageSize)
+	rows, err := q.db.Query(ctx, listAdminCandidateViews,
+		arg.HasCursor,
+		arg.AfterID,
+		arg.MatchKey,
+		arg.RowOffset,
+		arg.PageSize,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -88,14 +98,18 @@ SELECT user_id AS key_id,
          move_in_from, move_in_to, roommate_gender, questionnaire_version,
          habits, search_status, profile_updated_at, synced_at) AS row_data
 FROM candidate
-WHERE NOT $1::boolean OR user_id > $2::uuid
+WHERE (NOT $1::boolean OR user_id > $2::uuid)
+  AND (NOT $3::boolean OR user_id = $2::uuid)
 ORDER BY user_id
-LIMIT $3::integer
+LIMIT $5::integer
+OFFSET $4::bigint
 `
 
 type ListAdminCandidatesParams struct {
 	HasCursor bool
 	AfterID   uuid.UUID
+	MatchKey  bool
+	RowOffset int64
 	PageSize  int32
 }
 
@@ -105,7 +119,13 @@ type ListAdminCandidatesRow struct {
 }
 
 func (q *Queries) ListAdminCandidates(ctx context.Context, arg ListAdminCandidatesParams) ([]ListAdminCandidatesRow, error) {
-	rows, err := q.db.Query(ctx, listAdminCandidates, arg.HasCursor, arg.AfterID, arg.PageSize)
+	rows, err := q.db.Query(ctx, listAdminCandidates,
+		arg.HasCursor,
+		arg.AfterID,
+		arg.MatchKey,
+		arg.RowOffset,
+		arg.PageSize,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -128,14 +148,18 @@ const listAdminSyncStates = `-- name: ListAdminSyncStates :many
 SELECT source AS key_source,
        jsonb_build_array(source, feed_cursor, updated_at) AS row_data
 FROM sync_state
-WHERE NOT $1::boolean OR source > $2::text
+WHERE (NOT $1::boolean OR source > $2::text)
+  AND (NOT $3::boolean OR source = $2::text)
 ORDER BY source
-LIMIT $3::integer
+LIMIT $5::integer
+OFFSET $4::bigint
 `
 
 type ListAdminSyncStatesParams struct {
 	HasCursor   bool
 	AfterSource string
+	MatchKey    bool
+	RowOffset   int64
 	PageSize    int32
 }
 
@@ -145,7 +169,13 @@ type ListAdminSyncStatesRow struct {
 }
 
 func (q *Queries) ListAdminSyncStates(ctx context.Context, arg ListAdminSyncStatesParams) ([]ListAdminSyncStatesRow, error) {
-	rows, err := q.db.Query(ctx, listAdminSyncStates, arg.HasCursor, arg.AfterSource, arg.PageSize)
+	rows, err := q.db.Query(ctx, listAdminSyncStates,
+		arg.HasCursor,
+		arg.AfterSource,
+		arg.MatchKey,
+		arg.RowOffset,
+		arg.PageSize,
+	)
 	if err != nil {
 		return nil, err
 	}

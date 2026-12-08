@@ -325,7 +325,7 @@ func (q *Queries) ListNewChatMessages(ctx context.Context, arg ListNewChatMessag
 const listNotifications = `-- name: ListNotifications :many
 SELECT id, request_id, kind, created_at, read_at, sender_id, recipient_id
 FROM visible_notification
-WHERE owner_id = $1 AND id < $2
+WHERE owner_id = $1 AND read_at IS NULL AND id < $2
 ORDER BY id DESC
 LIMIT $3
 `

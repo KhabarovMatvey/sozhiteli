@@ -34,19 +34,29 @@ func (q *Queries) AdminDatabaseInfo(ctx context.Context) (AdminDatabaseInfoRow, 
 const adminListCities = `-- name: AdminListCities :many
 SELECT ARRAY[id::text, name, region]::text[] AS cells
 FROM city
-WHERE NOT $1::boolean OR id > $2::smallint
+WHERE (NOT $1::boolean OR id > $2::smallint)
+  AND (NOT $3::boolean OR id = $2::smallint)
 ORDER BY id
-LIMIT $3::integer
+LIMIT $5::integer
+OFFSET $4::bigint
 `
 
 type AdminListCitiesParams struct {
-	HasAfter bool
-	AfterID  int16
-	RowLimit int32
+	HasAfter  bool
+	AfterID   int16
+	MatchKey  bool
+	RowOffset int64
+	RowLimit  int32
 }
 
 func (q *Queries) AdminListCities(ctx context.Context, arg AdminListCitiesParams) ([][]string, error) {
-	rows, err := q.db.Query(ctx, adminListCities, arg.HasAfter, arg.AfterID, arg.RowLimit)
+	rows, err := q.db.Query(ctx, adminListCities,
+		arg.HasAfter,
+		arg.AfterID,
+		arg.MatchKey,
+		arg.RowOffset,
+		arg.RowLimit,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -68,19 +78,29 @@ func (q *Queries) AdminListCities(ctx context.Context, arg AdminListCitiesParams
 const adminListProfileDeletions = `-- name: AdminListProfileDeletions :many
 SELECT ARRAY[user_id::text, feed_version::text, deleted_at::text]::text[] AS cells
 FROM profile_deletion
-WHERE NOT $1::boolean OR user_id > $2::uuid
+WHERE (NOT $1::boolean OR user_id > $2::uuid)
+  AND (NOT $3::boolean OR user_id = $2::uuid)
 ORDER BY user_id
-LIMIT $3::integer
+LIMIT $5::integer
+OFFSET $4::bigint
 `
 
 type AdminListProfileDeletionsParams struct {
-	HasAfter bool
-	AfterID  uuid.UUID
-	RowLimit int32
+	HasAfter  bool
+	AfterID   uuid.UUID
+	MatchKey  bool
+	RowOffset int64
+	RowLimit  int32
 }
 
 func (q *Queries) AdminListProfileDeletions(ctx context.Context, arg AdminListProfileDeletionsParams) ([][]string, error) {
-	rows, err := q.db.Query(ctx, adminListProfileDeletions, arg.HasAfter, arg.AfterID, arg.RowLimit)
+	rows, err := q.db.Query(ctx, adminListProfileDeletions,
+		arg.HasAfter,
+		arg.AfterID,
+		arg.MatchKey,
+		arg.RowOffset,
+		arg.RowLimit,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -106,19 +126,29 @@ SELECT ARRAY[user_id::text, display_name, birth_year::text, gender, occupation,
              questionnaire_version::text, habits::text, search_status,
              created_at::text, updated_at::text, feed_version::text]::text[] AS cells
 FROM profile
-WHERE NOT $1::boolean OR user_id > $2::uuid
+WHERE (NOT $1::boolean OR user_id > $2::uuid)
+  AND (NOT $3::boolean OR user_id = $2::uuid)
 ORDER BY user_id
-LIMIT $3::integer
+LIMIT $5::integer
+OFFSET $4::bigint
 `
 
 type AdminListProfilesParams struct {
-	HasAfter bool
-	AfterID  uuid.UUID
-	RowLimit int32
+	HasAfter  bool
+	AfterID   uuid.UUID
+	MatchKey  bool
+	RowOffset int64
+	RowLimit  int32
 }
 
 func (q *Queries) AdminListProfiles(ctx context.Context, arg AdminListProfilesParams) ([][]string, error) {
-	rows, err := q.db.Query(ctx, adminListProfiles, arg.HasAfter, arg.AfterID, arg.RowLimit)
+	rows, err := q.db.Query(ctx, adminListProfiles,
+		arg.HasAfter,
+		arg.AfterID,
+		arg.MatchKey,
+		arg.RowOffset,
+		arg.RowLimit,
+	)
 	if err != nil {
 		return nil, err
 	}
