@@ -8,7 +8,60 @@ type Notification = InteractionSchemas['Notification'];
 type Message = InteractionSchemas['ChatMessage'];
 type ChatSummary = InteractionSchemas['ChatSummary'];
 
-export function useChatInbox(api: Interaction, active: boolean) {
+export type ChatOutcome = InteractionSchemas['ChatOutcome'];
+
+export function useChatOutcome(api: Interaction, requestId: string) {
+  const [outcome, setOutcome] = useState<ChatOutcome>();
+  const [problem, setProblem] = useState<Problem>();
+  const [saving, setSaving] = useState(false);
+  const [searchClosed, setSearchClosed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    api
+      .GET('/v1/chats/{request_id}/outcome', {
+        params: { path: { request_id: requestId } },
+        signal: controller.signal,
+      })
+      .then(({ data, error }) => {
+        if (controller.signal.aborted) return;
+        setOutcome(data?.outcome);
+        setProblem(data ? undefined : (error ?? networkProblem));
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setProblem(networkProblem);
+      });
+    return () => controller.abort();
+  }, [api, requestId, attempt]);
+
+  async function save(next: ChatOutcome, closeSearch = false) {
+    setSaving(true);
+    setProblem(undefined);
+    try {
+      const { data, error } = await api.PUT('/v1/chats/{request_id}/outcome', {
+        params: { path: { request_id: requestId } },
+        body: { outcome: next, close_search: closeSearch },
+      });
+      if (!data) {
+        setProblem(error ?? networkProblem);
+        return false;
+      }
+      setOutcome(data.outcome);
+      if (closeSearch) setSearchClosed(true);
+      return true;
+    } catch {
+      setProblem(networkProblem);
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return { outcome, problem, saving, searchClosed, save, retry: () => setAttempt((value) => value + 1) };
+}
+
+export function useChatInbox(api: Interaction, active: boolean, archived = false) {
   const [items, setItems] = useState<ChatSummary[]>([]);
   const [cursor, setCursor] = useState<string>();
   const [problem, setProblem] = useState<Problem>();
@@ -20,7 +73,10 @@ export function useChatInbox(api: Interaction, active: boolean) {
       if (pending.current) return;
       pending.current = true;
       try {
-        const { data, error } = await api.GET('/v1/chats', { params: { query: { cursor: next } }, signal });
+        const { data, error } = await api.GET('/v1/chats', {
+          params: { query: { cursor: next, archived } },
+          signal,
+        });
         if (signal?.aborted) return;
         if (!data) {
           setProblem(error ?? networkProblem);
@@ -40,7 +96,7 @@ export function useChatInbox(api: Interaction, active: boolean) {
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [api],
+    [api, archived],
   );
 
   useEffect(() => {

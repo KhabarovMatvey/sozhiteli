@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ChatOutcomeActions } from '@/components/chat-outcome';
 import { AgreementEditor } from '@/components/agreement-editor';
 import { SafetyActions } from '@/components/safety-actions';
 import { Avatar, Button, ErrorBox, Loading, Screen, T, useTheme } from '@/components/ui';
@@ -115,6 +116,7 @@ function Chat({ requestId }: { requestId: string }) {
               onPress={() => setAgreementOpen(!agreementOpen)}
             />
             {agreementOpen && <AgreementEditor requestId={requestId} />}
+            {toolsOpen && <ChatOutcomeActions key={requestId} requestId={requestId} />}
             <SafetyActions
               userId={counterpart}
               blocked={false}

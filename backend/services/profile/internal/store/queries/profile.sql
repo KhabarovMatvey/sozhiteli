@@ -50,3 +50,10 @@ WHERE user_id = sqlc.arg(user_id);
 -- name: DeleteAccountProfile :one
 -- Предотвращает восстановление анкеты оставшимся токеном удалённого аккаунта.
 SELECT profile_delete_account(sqlc.arg(user_id)::uuid)::bigint;
+
+-- name: GetSearchStatus :one
+SELECT search_status FROM profile WHERE user_id = sqlc.arg(user_id);
+
+-- name: SetSearchStatus :execrows
+UPDATE profile SET search_status = sqlc.arg(search_status)
+WHERE user_id = sqlc.arg(user_id) AND search_status <> sqlc.arg(search_status);

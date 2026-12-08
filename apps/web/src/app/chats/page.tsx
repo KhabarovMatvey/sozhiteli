@@ -3,6 +3,7 @@
 import { formatActivityDate, useActivityNames, useChatInbox } from '@sozhiteli/api-client/activity';
 import { useProfilePhotos } from '@sozhiteli/api-client/profile-photo';
 import Link from 'next/link';
+import { useState } from 'react';
 
 import { Avatar } from '@/components/avatar';
 import { RequireAuth } from '@/components/require-auth';
@@ -11,8 +12,35 @@ import { useApi } from '@/lib/api';
 import { usePageVisible } from '@/lib/visibility';
 
 function ChatList() {
+  const [archived, setArchived] = useState(false);
+  return (
+    <div className="stack">
+      <div className="row" role="group" aria-label="Список чатов">
+        <button
+          type="button"
+          className={archived ? 'btn' : 'btn btn-accent'}
+          aria-pressed={!archived}
+          onClick={() => setArchived(false)}
+        >
+          Активные
+        </button>
+        <button
+          type="button"
+          className={archived ? 'btn btn-accent' : 'btn'}
+          aria-pressed={archived}
+          onClick={() => setArchived(true)}
+        >
+          Архив
+        </button>
+      </div>
+      <ChatListItems key={String(archived)} archived={archived} />
+    </div>
+  );
+}
+
+function ChatListItems({ archived }: { archived: boolean }) {
   const api = useApi();
-  const inbox = useChatInbox(api.interaction, usePageVisible());
+  const inbox = useChatInbox(api.interaction, usePageVisible(), archived);
   const ids = inbox.items.map((item) => item.counterpart_id);
   const names = useActivityNames(api.matching, ids);
   const photos = useProfilePhotos(api.profile, ids);
@@ -28,11 +56,15 @@ function ChatList() {
       )}
       {inbox.loading && inbox.items.length === 0 && <Loading />}
       {!inbox.loading && !inbox.problem && inbox.items.length === 0 && (
-        <EmptyState title="Пока нет диалогов">
-          <p className="muted">Диалог появится, когда один из вас примет запрос на знакомство.</p>
-          <Link className="btn" href="/requests">
-            К запросам
-          </Link>
+        <EmptyState title={archived ? 'Архив пуст' : 'Пока нет диалогов'}>
+          {!archived && (
+            <>
+              <p className="muted">Диалог появится, когда один из вас примет запрос на знакомство.</p>
+              <Link className="btn" href="/requests">
+                К запросам
+              </Link>
+            </>
+          )}
         </EmptyState>
       )}
       {inbox.items.length > 0 && (

@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useLayoutEffect, useRef, useState } from 'react';
 
+import { ChatOutcomeActions } from '@/components/chat-outcome';
 import { AgreementEditor } from '@/components/agreement-editor';
 import { Avatar } from '@/components/avatar';
 import { RequireAuth } from '@/components/require-auth';
@@ -91,6 +92,7 @@ function Chat({ requestId }: { requestId: string }) {
                 </button>
               </div>
               {agreementOpen && <AgreementEditor requestId={requestId} />}
+              <ChatOutcomeActions key={requestId} requestId={requestId} />
               <SafetyActions
                 userId={counterpart}
                 blocked={false}

@@ -130,6 +130,8 @@ function ContactExchange({ detail, blocked, photo }: { detail: Detail; blocked: 
 
   if (blocked) return <Note>Вы заблокировали этого человека. Запросы и переписка недоступны.</Note>;
 
+  const acceptsRequests =
+    detail.card.search_status === 'searching' && problem?.code !== 'candidate_not_searching';
   const requestProblem = problem && <ErrorBox problem={problem} />;
 
   return (
@@ -153,7 +155,8 @@ function ContactExchange({ detail, blocked, photo }: { detail: Detail; blocked: 
         </>
       )}
       {request?.status === 'declined' && <T muted>Запрос отклонён.</T>}
-      {request === null && (
+      {request === null && !acceptsRequests && <Note>Этот человек больше не принимает новые запросы.</Note>}
+      {request === null && acceptsRequests && (
         <>
           <Button
             primary
@@ -168,7 +171,7 @@ function ContactExchange({ detail, blocked, photo }: { detail: Detail; blocked: 
           </T>
         </>
       )}
-      {stage === 'details' && requestProblem}
+      {stage === 'details' && problem?.code !== 'candidate_not_searching' && requestProblem}
       {stage !== 'details' && (
         <Modal
           visible

@@ -406,3 +406,39 @@ func TestRoomOfferProfileRules(t *testing.T) {
 		t.Fatalf("contact in place_note: status = %d; body: %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestSearchStatusPatchControlsIncomingRequests(t *testing.T) {
+	f := newDBFixture(t)
+	body := validProfile()
+	_, rec := f.do(http.MethodPut, "/v1/me/profile", f.token, encode(t, body))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("create profile: %d %s", rec.Code, rec.Body.String())
+	}
+	original := decodeProfile(t, rec)
+	path := "/internal/user/v1/contact-availability/" + original.UserId.String()
+	for _, tc := range []struct {
+		status string
+		check  int
+	}{
+		{"paused", http.StatusNotFound},
+		{"found", http.StatusNotFound},
+		{"searching", http.StatusNoContent},
+	} {
+		req, response := f.do(http.MethodPatch, "/v1/me/profile/search-status", f.token,
+			encode(t, map[string]any{"search_status": tc.status}))
+		if response.Code != http.StatusNoContent {
+			t.Fatalf("update %s: %d %s", tc.status, response.Code, response.Body.String())
+		}
+		openapitest.AssertResponse(t, f.spec, req, response)
+		req, response = f.do(http.MethodGet, path, f.token, "")
+		if response.Code != tc.check {
+			t.Fatalf("availability for %s: %d, want %d", tc.status, response.Code, tc.check)
+		}
+		openapitest.AssertResponse(t, f.spec, req, response)
+	}
+	_, rec = f.do(http.MethodGet, "/v1/me/profile", f.token, "")
+	after := decodeProfile(t, rec)
+	if after.SearchStatus != api.Searching || after.DisplayName != original.DisplayName || after.BudgetMaxRub != original.BudgetMaxRub {
+		t.Fatalf("partial update changed profile data: %+v", after)
+	}
+}

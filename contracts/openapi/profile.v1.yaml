@@ -622,6 +622,56 @@ paths:
           $ref: '#/components/responses/UnprocessableEntity'
         default:
           $ref: '#/components/responses/Error'
+  /v1/me/profile/search-status:
+    patch:
+      tags: [profile]
+      operationId: setMySearchStatus
+      summary: Изменить только статус поиска своей анкеты
+      x-implementation-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [search_status]
+              properties:
+                search_status:
+                  $ref: '#/components/schemas/SearchStatus'
+      responses:
+        '204':
+          description: Статус сохранён
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Error'
+  /internal/user/v1/contact-availability/{user_id}:
+    get:
+      tags: [profile]
+      operationId: checkContactAvailability
+      summary: Проверить возможность отправить новый запрос кандидату
+      description: Внутренний вызов Interaction с пользовательским токеном. Закрыт на публичном прокси.
+      x-implementation-status: implemented
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Анкета в поиске
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Анкета скрыта или отсутствует
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/me/profile/photo:
     get:
       tags: [photos]

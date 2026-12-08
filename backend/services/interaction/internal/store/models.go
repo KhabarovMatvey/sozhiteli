@@ -27,6 +27,12 @@ type ChatMessage struct {
 	CreatedAt time.Time
 }
 
+type ChatOutcome struct {
+	RequestID uuid.UUID
+	UserID    uuid.UUID
+	Outcome   string
+}
+
 type Contact struct {
 	UserID    uuid.UUID
 	Kind      string

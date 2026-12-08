@@ -112,6 +112,39 @@ func (s *Server) PutMyProfile(ctx context.Context, request PutMyProfileRequestOb
 	return PutMyProfile200JSONResponse(profile), nil
 }
 
+func (s *Server) SetMySearchStatus(ctx context.Context, request SetMySearchStatusRequestObject) (SetMySearchStatusResponseObject, error) {
+	userID, err := auth.UserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if request.Body == nil {
+		return nil, problem.InvalidRequest("request body is required")
+	}
+	rows, err := s.queries.SetSearchStatus(ctx, store.SetSearchStatusParams{UserID: userID, SearchStatus: string(request.Body.SearchStatus)})
+	if err != nil {
+		return nil, fmt.Errorf("update search status: %w", err)
+	}
+	if rows == 0 {
+		if _, err := s.queries.GetSearchStatus(ctx, userID); errors.Is(err, pgx.ErrNoRows) {
+			return nil, problem.NotFound("profile_not_found", "profile has not been created yet")
+		} else if err != nil {
+			return nil, fmt.Errorf("load search status: %w", err)
+		}
+	}
+	return SetMySearchStatus204Response{}, nil
+}
+
+func (s *Server) CheckContactAvailability(ctx context.Context, request CheckContactAvailabilityRequestObject) (CheckContactAvailabilityResponseObject, error) {
+	status, err := s.queries.GetSearchStatus(ctx, request.UserId)
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && status != string(Searching) {
+		return nil, problem.NotFound("candidate_not_searching", "the recipient is not accepting new requests")
+	}
+	if err != nil {
+		return nil, fmt.Errorf("check search status: %w", err)
+	}
+	return CheckContactAvailability204Response{}, nil
+}
+
 // saveProfile validates and stores a whole profile for one user. The caller
 // decides who the user is; this function never reads the identity from the request.
 func (s *Server) saveProfile(ctx context.Context, userID uuid.UUID, body ProfileInput) (Profile, error) {

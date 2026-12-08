@@ -103,6 +103,12 @@ paths:
       summary: Список диалогов с последним сообщением и числом непрочитанных
       x-implementation-status: implemented
       parameters:
+        - name: archived
+          in: query
+          description: Вернуть чаты, которые текущий пользователь завершил
+          schema:
+            type: boolean
+            default: false
         - name: cursor
           in: query
           schema:
@@ -117,6 +123,63 @@ paths:
                 $ref: '#/components/schemas/ChatInbox'
         '400':
           $ref: '#/components/responses/BadRequest'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/chats/{request_id}/outcome:
+    parameters:
+      - name: request_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [chats]
+      operationId: getChatOutcome
+      summary: Получить свою отметку об итоге знакомства
+      x-implementation-status: implemented
+      responses:
+        '200':
+          description: Отметка текущего участника
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatOutcomeResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      tags: [chats]
+      operationId: setChatOutcome
+      summary: Отметить итог знакомства или вернуть чат из архива
+      description: |
+        Отметка принадлежит текущему участнику. ended убирает чат из его
+        активного списка и сохраняет переписку. Для agreed можно дополнительно
+        закрыть свою анкету и отклонить ожидающие входящие запросы с уведомлением.
+      x-implementation-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [outcome]
+              properties:
+                outcome:
+                  $ref: '#/components/schemas/ChatOutcome'
+                close_search:
+                  type: boolean
+                  description: Только для agreed. Закрыть свою анкету и ответить на ожидающие входящие запросы.
+      responses:
+        '200':
+          description: Отметка текущего участника
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatOutcomeResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         default:
           $ref: '#/components/responses/Error'
   /v1/chats/{request_id}/read:
@@ -483,7 +546,8 @@ paths:
       description: |
         Коды ошибок 409: request_exists - запрос этому пользователю уже отправлен;
         reverse_request_exists - этот пользователь уже прислал запрос, его нужно
-        принять или отклонить.
+        принять или отклонить;
+        candidate_not_searching - получатель больше не принимает новые запросы.
         Код 422 self_request - запрос самому себе.
         Код 429 rate_limited - превышен суточный лимит новых запросов.
       x-implementation-status: implemented
@@ -957,6 +1021,16 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
   schemas:
+    ChatOutcome:
+      type: string
+      enum: [open, agreed, ended]
+      x-enum-varnames: [ChatOutcomeOpen, ChatOutcomeAgreed, ChatOutcomeEnded]
+    ChatOutcomeResult:
+      type: object
+      required: [outcome]
+      properties:
+        outcome:
+          $ref: '#/components/schemas/ChatOutcome'
     PushSubscriptionInput:
       type: object
       additionalProperties: false

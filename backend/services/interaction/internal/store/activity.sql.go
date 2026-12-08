@@ -219,10 +219,12 @@ SELECT r.id AS request_id,
            'id', last_message.id, 'text', last_message.body, 'created_at', last_message.created_at,
            'sent_by_me', last_message.author_id = $1) END)::jsonb AS last_message
 FROM contact_request r
+LEFT JOIN chat_outcome o ON o.request_id = r.id AND o.user_id = $1
 LEFT JOIN LATERAL (
     SELECT id, author_id, body, created_at FROM chat_message WHERE request_id = r.id ORDER BY id DESC LIMIT 1
 ) last_message ON TRUE
 WHERE r.status = 'accepted'
+  AND COALESCE(o.outcome = 'ended', false) = $2::boolean
   AND (r.sender_id = $1 OR r.recipient_id = $1)
   AND NOT EXISTS (
       SELECT 1 FROM user_block b
@@ -230,13 +232,14 @@ WHERE r.status = 'accepted'
          OR (b.blocker_id = r.recipient_id AND b.blocked_id = r.sender_id)
   )
   AND (COALESCE(last_message.created_at, r.responded_at), r.id) <
-      ($2::timestamptz, $3::uuid)
+      ($3::timestamptz, $4::uuid)
 ORDER BY activity_at DESC, r.id DESC
-LIMIT $4
+LIMIT $5
 `
 
 type ListChatsParams struct {
 	ViewerID   uuid.UUID
+	Archived   bool
 	BeforeTime time.Time
 	BeforeID   uuid.UUID
 	PageSize   int32
@@ -253,6 +256,7 @@ type ListChatsRow struct {
 func (q *Queries) ListChats(ctx context.Context, arg ListChatsParams) ([]ListChatsRow, error) {
 	rows, err := q.db.Query(ctx, listChats,
 		arg.ViewerID,
+		arg.Archived,
 		arg.BeforeTime,
 		arg.BeforeID,
 		arg.PageSize,

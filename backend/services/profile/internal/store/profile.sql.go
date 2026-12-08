@@ -79,6 +79,35 @@ func (q *Queries) GetProfile(ctx context.Context, userID uuid.UUID) (Profile, er
 	return i, err
 }
 
+const getSearchStatus = `-- name: GetSearchStatus :one
+SELECT search_status FROM profile WHERE user_id = $1
+`
+
+func (q *Queries) GetSearchStatus(ctx context.Context, userID uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, getSearchStatus, userID)
+	var search_status string
+	err := row.Scan(&search_status)
+	return search_status, err
+}
+
+const setSearchStatus = `-- name: SetSearchStatus :execrows
+UPDATE profile SET search_status = $1
+WHERE user_id = $2 AND search_status <> $1
+`
+
+type SetSearchStatusParams struct {
+	SearchStatus string
+	UserID       uuid.UUID
+}
+
+func (q *Queries) SetSearchStatus(ctx context.Context, arg SetSearchStatusParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setSearchStatus, arg.SearchStatus, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const upsertProfile = `-- name: UpsertProfile :one
 INSERT INTO profile (user_id, display_name, birth_year, gender, occupation, city_id, districts,
                      budget_min_rub, budget_max_rub, move_in_from, move_in_to, roommate_gender,

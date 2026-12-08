@@ -235,6 +235,7 @@ func (s *Server) ListChats(ctx context.Context, request ListChatsRequestObject) 
 	}
 	rows, err := s.queries.ListChats(ctx, store.ListChatsParams{
 		ViewerID: userID, BeforeTime: before.CreatedAt, BeforeID: before.ID, PageSize: defaultPageSize + 1,
+		Archived: request.Params.Archived != nil && *request.Params.Archived,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("load chat list: %w", err)

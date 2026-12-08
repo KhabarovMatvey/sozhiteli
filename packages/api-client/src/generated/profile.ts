@@ -329,6 +329,43 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/me/profile/search-status': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Изменить только статус поиска своей анкеты */
+    patch: operations['setMySearchStatus'];
+    trace?: never;
+  };
+  '/internal/user/v1/contact-availability/{user_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Проверить возможность отправить новый запрос кандидату
+     * @description Внутренний вызов Interaction с пользовательским токеном. Закрыт на публичном прокси.
+     */
+    get: operations['checkContactAvailability'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/me/profile/photo': {
     parameters: {
       query?: never;
@@ -1343,6 +1380,63 @@ export interface operations {
       400: components['responses']['BadRequest'];
       401: components['responses']['Unauthorized'];
       422: components['responses']['UnprocessableEntity'];
+      default: components['responses']['Error'];
+    };
+  };
+  setMySearchStatus: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          search_status: components['schemas']['SearchStatus'];
+        };
+      };
+    };
+    responses: {
+      /** @description Статус сохранён */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      401: components['responses']['Unauthorized'];
+      default: components['responses']['Error'];
+    };
+  };
+  checkContactAvailability: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        user_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Анкета в поиске */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      401: components['responses']['Unauthorized'];
+      /** @description Анкета скрыта или отсутствует */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
       default: components['responses']['Error'];
     };
   };

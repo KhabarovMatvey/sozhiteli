@@ -85,6 +85,8 @@ function ContactPanel({
   const [introduction, setIntroduction] = useState('');
   const favorites = useFavorites();
   const saved = favorites.ids?.has(userId) ?? false;
+  const acceptsRequests =
+    detail.card.search_status === 'searching' && problem?.code !== 'candidate_not_searching';
 
   async function toggleFavorite() {
     const params = { params: { path: { user_id: userId } } };
@@ -177,12 +179,15 @@ function ContactPanel({
         </>
       )}
       {!blocked && request?.status === 'declined' && <p className="muted">Запрос отклонён.</p>}
-      {!blocked && request === null && !composing && (
+      {!blocked && request === null && !acceptsRequests && (
+        <p className="info">Этот человек больше не принимает новые запросы.</p>
+      )}
+      {!blocked && request === null && acceptsRequests && !composing && (
         <button type="button" className="btn btn-primary btn-lg btn-block" onClick={() => setComposing(true)}>
           Предложить знакомство
         </button>
       )}
-      {!blocked && request === null && composing && (
+      {!blocked && request === null && acceptsRequests && composing && (
         <form className="stack stack-tight" onSubmit={(event) => void send(event)}>
           <label className="field">
             <span className="label">Приветствие (необязательно)</span>
@@ -212,7 +217,7 @@ function ContactPanel({
           </button>
         </form>
       )}
-      {problem && !introductionError && (
+      {problem && problem.code !== 'candidate_not_searching' && !introductionError && (
         <div className="alert" role="alert">
           <p>{problemMessage(problem)}</p>
         </div>

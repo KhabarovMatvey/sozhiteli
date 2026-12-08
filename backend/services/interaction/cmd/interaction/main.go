@@ -56,7 +56,7 @@ func serve(ctx context.Context) error {
 		return err
 	}
 	go worker.Run(ctx)
-	publicAPI, err := api.NewHandler(logger, verifier, api.NewServer(pool, cfg.ContactRequestDailyLimit).WithPushKey(worker.PublicKey()))
+	publicAPI, err := api.NewHandler(logger, verifier, api.NewServer(pool, cfg.ContactRequestDailyLimit).WithPushKey(worker.PublicKey()).WithProfileAPI(cfg.ProfileAPIURL))
 	if err != nil {
 		return err
 	}

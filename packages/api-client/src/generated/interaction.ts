@@ -58,6 +58,31 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/chats/{request_id}/outcome': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        request_id: string;
+      };
+      cookie?: never;
+    };
+    /** Получить свою отметку об итоге знакомства */
+    get: operations['getChatOutcome'];
+    /**
+     * Отметить итог знакомства или вернуть чат из архива
+     * @description Отметка принадлежит текущему участнику. ended убирает чат из его
+     *     активного списка и сохраняет переписку. Для agreed можно дополнительно
+     *     закрыть свою анкету и отклонить ожидающие входящие запросы с уведомлением.
+     */
+    put: operations['setChatOutcome'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/chats/{request_id}/read': {
     parameters: {
       query?: never;
@@ -240,7 +265,8 @@ export interface paths {
      * Отправить запрос на знакомство
      * @description Коды ошибок 409: request_exists - запрос этому пользователю уже отправлен;
      *     reverse_request_exists - этот пользователь уже прислал запрос, его нужно
-     *     принять или отклонить.
+     *     принять или отклонить;
+     *     candidate_not_searching - получатель больше не принимает новые запросы.
      *     Код 422 self_request - запрос самому себе.
      *     Код 429 rate_limited - превышен суточный лимит новых запросов.
      */
@@ -478,6 +504,11 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /** @enum {string} */
+    ChatOutcome: 'open' | 'agreed' | 'ended';
+    ChatOutcomeResult: {
+      outcome: components['schemas']['ChatOutcome'];
+    };
     PushSubscriptionInput: {
       /** @enum {string} */
       provider: 'web' | 'expo';
@@ -908,6 +939,8 @@ export interface operations {
   listChats: {
     parameters: {
       query?: {
+        /** @description Вернуть чаты, которые текущий пользователь завершил */
+        archived?: boolean;
         cursor?: string;
       };
       header?: never;
@@ -926,6 +959,62 @@ export interface operations {
         };
       };
       400: components['responses']['BadRequest'];
+      default: components['responses']['Error'];
+    };
+  };
+  getChatOutcome: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        request_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Отметка текущего участника */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ChatOutcomeResult'];
+        };
+      };
+      401: components['responses']['Unauthorized'];
+      default: components['responses']['Error'];
+    };
+  };
+  setChatOutcome: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        request_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          outcome: components['schemas']['ChatOutcome'];
+          /** @description Только для agreed. Закрыть свою анкету и ответить на ожидающие входящие запросы. */
+          close_search?: boolean;
+        };
+      };
+    };
+    responses: {
+      /** @description Отметка текущего участника */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ChatOutcomeResult'];
+        };
+      };
+      401: components['responses']['Unauthorized'];
       default: components['responses']['Error'];
     };
   };

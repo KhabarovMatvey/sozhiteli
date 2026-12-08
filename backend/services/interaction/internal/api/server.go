@@ -32,6 +32,7 @@ type Server struct {
 	queries    *store.Queries
 	dailyLimit int
 	pushKey    string
+	profileAPI *profileAPI
 }
 
 // NewServer returns the public API implementation. dailyLimit is the number
@@ -164,6 +165,15 @@ func (s *Server) CreateContactRequest(ctx context.Context, request CreateContact
 		if recent >= int64(s.dailyLimit) {
 			return problem.TooManyRequests(rateLimitRetry)
 		}
+		if s.profileAPI != nil {
+			if err := q.LockRecipient(ctx, recipientID); err != nil {
+				return fmt.Errorf("lock incoming requests: %w", err)
+			}
+			if err := s.profileAPI.checkAvailability(ctx, recipientID); err != nil {
+				return err
+			}
+		}
+
 		created, err = q.InsertRequest(ctx, store.InsertRequestParams{
 			SenderID: senderID, RecipientID: recipientID, Introduction: introduction,
 		})

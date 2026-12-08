@@ -225,6 +225,7 @@ services:
     <<: *service-defaults
     image: sozhiteli/interaction:prod
     environment:
+      PROFILE_API_URL: http://profile:8080
       <<: *service-env
       DATABASE_URL: postgres://interaction_app:${INTERACTION_APP_PASSWORD}@postgres:5432/interaction_db?sslmode=disable
       PUSH_SUBSCRIBER: https://${DOMAIN}

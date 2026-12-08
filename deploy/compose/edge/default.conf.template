@@ -58,6 +58,10 @@ server {
         return 200 "ok\n";
     }
 
+    location ^~ /api/profile/internal/ {
+        return 404;
+    }
+
     location /api/profile/ {
         limit_req zone=api_per_ip burst=40 nodelay;
         if ($request_method = OPTIONS) { return 204; }
