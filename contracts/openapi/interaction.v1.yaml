@@ -136,7 +136,7 @@ paths:
     get:
       tags: [chats]
       operationId: getChatOutcome
-      summary: Получить свою отметку об итоге знакомства
+      summary: Получить общий итог знакомства и свой статус архива
       x-implementation-status: implemented
       responses:
         '200':
@@ -152,11 +152,13 @@ paths:
     put:
       tags: [chats]
       operationId: setChatOutcome
-      summary: Отметить итог знакомства или вернуть чат из архива
+      summary: Записать своё решение, изменить архив или закрыть свой поиск
       description: |
-        Отметка принадлежит текущему участнику. ended убирает чат из его
-        активного списка и сохраняет переписку. Для agreed можно дополнительно
-        закрыть свою анкету и отклонить ожидающие входящие запросы с уведомлением.
+        Статус agreed появляется после подтверждения обоих участников.
+        Отказ любого участника даёт общий статус ended. Архив относится только
+        к текущему участнику и меняется отдельно.
+        close_search доступно после взаимного подтверждения.
+        Поле outcome поддерживает прежние версии приложения.
       x-implementation-status: implemented
       requestBody:
         required: true
@@ -164,13 +166,17 @@ paths:
           application/json:
             schema:
               type: object
-              required: [outcome]
               properties:
-                outcome:
+                decision:
                   $ref: '#/components/schemas/ChatOutcome'
+                archived:
+                  type: boolean
+                  description: Переместить чат в личный архив или вернуть его в активные.
                 close_search:
                   type: boolean
-                  description: Только для agreed. Закрыть свою анкету и ответить на ожидающие входящие запросы.
+                  description: Закрыть свою анкету и ответить на ожидающие запросы после взаимного подтверждения.
+                outcome:
+                  $ref: '#/components/schemas/ChatOutcome'
       responses:
         '200':
           description: Отметка текущего участника
@@ -1025,12 +1031,22 @@ components:
       type: string
       enum: [open, agreed, ended]
       x-enum-varnames: [ChatOutcomeOpen, ChatOutcomeAgreed, ChatOutcomeEnded]
+    ChatOutcomeStatus:
+      type: string
+      enum: [open, pending, agreed, ended]
+      x-enum-varnames: [ChatStatusOpen, ChatStatusPending, ChatStatusAgreed, ChatStatusEnded]
     ChatOutcomeResult:
       type: object
-      required: [outcome]
+      required: [outcome, status, my_decision, archived]
       properties:
         outcome:
           $ref: '#/components/schemas/ChatOutcome'
+        status:
+          $ref: '#/components/schemas/ChatOutcomeStatus'
+        my_decision:
+          $ref: '#/components/schemas/ChatOutcome'
+        archived:
+          type: boolean
     PushSubscriptionInput:
       type: object
       additionalProperties: false

@@ -1,4 +1,9 @@
-import { presentChatMessages, useActivityNames, useConversation } from '@sozhiteli/api-client/activity';
+import {
+  presentChatMessages,
+  useActivityNames,
+  useChatOutcome,
+  useConversation,
+} from '@sozhiteli/api-client/activity';
 import { useProfilePhotos } from '@sozhiteli/api-client/profile-photo';
 import { Redirect, Stack, router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
@@ -39,6 +44,8 @@ function Chat({ requestId }: { requestId: string }) {
     dismissNativeChatNotifications,
   );
   const counterpart = chat.unavailable ? undefined : chat.counterpart;
+  const outcome = useChatOutcome(api.interaction, requestId, foreground && focused && Boolean(counterpart));
+  const confirmationRequested = outcome.result?.status === 'pending' && outcome.result.my_decision === 'open';
   const photos = useProfilePhotos(api.profile, counterpart && focused && foreground ? [counterpart] : []);
   const names = useActivityNames(api.matching, counterpart ? [counterpart] : []);
   const name = (counterpart && names[counterpart]) || 'Собеседник';
@@ -97,7 +104,12 @@ function Chat({ requestId }: { requestId: string }) {
               </Text>
             </View>
           ),
-          headerRight: () => <Button title="Действия" onPress={() => setToolsOpen(true)} />,
+          headerRight: () => (
+            <Button
+              title={confirmationRequested ? 'Подтвердить итог' : 'Действия'}
+              onPress={() => setToolsOpen(true)}
+            />
+          ),
         }}
       />
       <Modal visible={toolsOpen} animationType="slide" onRequestClose={() => setToolsOpen(false)}>
@@ -116,7 +128,7 @@ function Chat({ requestId }: { requestId: string }) {
               onPress={() => setAgreementOpen(!agreementOpen)}
             />
             {agreementOpen && <AgreementEditor requestId={requestId} />}
-            {toolsOpen && <ChatOutcomeActions key={requestId} requestId={requestId} />}
+            {toolsOpen && <ChatOutcomeActions key={requestId} outcome={outcome} />}
             <SafetyActions
               userId={counterpart}
               blocked={false}

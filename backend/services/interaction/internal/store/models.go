@@ -31,6 +31,7 @@ type ChatOutcome struct {
 	RequestID uuid.UUID
 	UserID    uuid.UUID
 	Outcome   string
+	Archived  bool
 }
 
 type Contact struct {

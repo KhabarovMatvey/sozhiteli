@@ -1,103 +1,125 @@
 'use client';
 
-import { useChatOutcome } from '@sozhiteli/api-client/activity';
+import { chatOutcomeLabel, type useChatOutcome } from '@sozhiteli/api-client/activity';
 import { useState } from 'react';
 
-import { useApi } from '@/lib/api';
 import { refreshIncomingCount } from '@/lib/incoming';
 import { ErrorMessage, Loading } from './states';
 
-export function ChatOutcomeActions({ requestId }: { requestId: string }) {
-  const api = useApi();
-  const result = useChatOutcome(api.interaction, requestId);
+export function ChatOutcomeActions({ outcome }: { outcome: ReturnType<typeof useChatOutcome> }) {
+  const { result, problem, saving, searchClosed, save, retry } = outcome;
   const [confirmClose, setConfirmClose] = useState(false);
 
   async function finishSearch() {
-    if (await result.save('agreed', true)) {
+    if (await save({ close_search: true })) {
       refreshIncomingCount();
       setConfirmClose(false);
     }
   }
 
+  const showCloseConfirmation = confirmClose && result?.status === 'agreed' && !searchClosed;
+  const canConfirm = result?.my_decision === 'open' && result.status !== 'ended';
+
   return (
     <section className="stack stack-tight" aria-label="Итог знакомства">
       <strong>Итог знакомства</strong>
-      {!result.outcome && !result.problem && <Loading />}
-      {result.problem && (
+      {!result && !problem && <Loading />}
+      {problem && (
         <>
-          <ErrorMessage problem={result.problem} />
-          {!result.outcome && (
-            <button type="button" className="btn btn-small" onClick={result.retry}>
+          <ErrorMessage problem={problem} />
+          {!result && (
+            <button type="button" className="btn btn-small" onClick={retry}>
               Повторить
             </button>
           )}
         </>
       )}
-      {result.outcome === 'open' && (
-        <div className="row">
-          <button
-            type="button"
-            className="btn btn-small"
-            disabled={result.saving}
-            onClick={() => void result.save('agreed')}
-          >
-            Договорились
-          </button>
-          <button
-            type="button"
-            className="btn btn-small"
-            disabled={result.saving}
-            onClick={() => void result.save('ended')}
-          >
-            Не подошли друг другу
-          </button>
-        </div>
-      )}
-      {result.outcome === 'agreed' && (
+      {result && (
         <>
-          <p className="small" role="status">
-            {result.searchClosed
-              ? 'Ваша анкета скрыта, ожидающие входящие запросы закрыты.'
-              : 'Вы отметили, что договорились.'}
-          </p>
-          {confirmClose && (
-            <p className="small">Анкета скроется. Тем, кто ждёт вашего ответа, придёт уведомление.</p>
+          {result.status !== 'open' && (
+            <p className="small" role="status">
+              {chatOutcomeLabel(result)}
+            </p>
           )}
-          <div className="row">
-            {!result.searchClosed && (
+          {searchClosed && (
+            <p className="small" role="status">
+              Ваша анкета скрыта, ожидающие входящие запросы закрыты.
+            </p>
+          )}
+          {showCloseConfirmation ? (
+            <>
+              <p className="small">Анкета скроется. Тем, кто ждёт вашего ответа, придёт уведомление.</p>
+              <div className="row">
+                <button
+                  type="button"
+                  className="btn btn-accent btn-small"
+                  disabled={saving}
+                  onClick={() => void finishSearch()}
+                >
+                  Подтвердить закрытие поиска
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-small"
+                  disabled={saving}
+                  onClick={() => setConfirmClose(false)}
+                >
+                  Отмена
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className="row">
+              {canConfirm && (
+                <button
+                  type="button"
+                  className="btn btn-accent btn-small"
+                  disabled={saving}
+                  onClick={() => void save({ decision: 'agreed' })}
+                >
+                  {result.status === 'pending' ? 'Подтвердить' : 'Запросить подтверждение'}
+                </button>
+              )}
+              {result.status !== 'ended' && (
+                <button
+                  type="button"
+                  className="btn btn-small"
+                  disabled={saving}
+                  onClick={() => void save({ decision: 'ended' })}
+                >
+                  Не подошли друг другу
+                </button>
+              )}
+              {result.my_decision !== 'open' && (
+                <button
+                  type="button"
+                  className="btn btn-small"
+                  disabled={saving}
+                  onClick={() => void save({ decision: 'open' })}
+                >
+                  {result.my_decision === 'ended' ? 'Снять отказ' : 'Снять подтверждение'}
+                </button>
+              )}
+              {result.status === 'agreed' && !searchClosed && (
+                <button
+                  type="button"
+                  className="btn btn-small"
+                  disabled={saving}
+                  onClick={() => setConfirmClose(true)}
+                >
+                  Закрыть мой поиск
+                </button>
+              )}
               <button
                 type="button"
-                className="btn btn-accent btn-small"
-                disabled={result.saving}
-                onClick={() => (confirmClose ? void finishSearch() : setConfirmClose(true))}
+                className="btn btn-small"
+                disabled={saving}
+                onClick={() => void save({ archived: !result.archived })}
               >
-                {confirmClose ? 'Подтвердить закрытие поиска' : 'Закрыть мой поиск'}
+                {result.archived ? 'Вернуть в активные' : 'Убрать в архив'}
               </button>
-            )}
-            <button
-              type="button"
-              className="btn btn-small"
-              disabled={result.saving}
-              onClick={() => (confirmClose ? setConfirmClose(false) : void result.save('open'))}
-            >
-              {confirmClose ? 'Отмена' : 'Снять отметку'}
-            </button>
-          </div>
-        </>
-      )}
-      {result.outcome === 'ended' && (
-        <>
-          <p className="small" role="status">
-            Чат в вашем архиве. Переписка сохранена.
-          </p>
-          <button
-            type="button"
-            className="btn btn-small"
-            disabled={result.saving}
-            onClick={() => void result.save('open')}
-          >
-            Вернуть в активные
-          </button>
+            </div>
+          )}
         </>
       )}
     </section>

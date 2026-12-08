@@ -15,12 +15,16 @@ WITH declined AS (
 SELECT id, sender_id FROM declined;
 
 -- name: GetChatOutcome :one
-SELECT COALESCE((
-    SELECT outcome FROM chat_outcome
-    WHERE request_id = sqlc.arg(request_id) AND user_id = sqlc.arg(user_id)
-), 'open')::text AS outcome;
+SELECT COALESCE(mine.outcome, 'open')::text AS my_decision,
+       COALESCE(theirs.outcome, 'open')::text AS counterpart_decision,
+       COALESCE(mine.archived, false)::boolean AS archived
+FROM contact_request r
+LEFT JOIN chat_outcome mine ON mine.request_id = r.id AND mine.user_id = sqlc.arg(user_id)
+LEFT JOIN chat_outcome theirs ON theirs.request_id = r.id AND theirs.user_id = sqlc.arg(counterpart_id)
+WHERE r.id = sqlc.arg(request_id);
 
 -- name: SetChatOutcome :exec
-INSERT INTO chat_outcome (request_id, user_id, outcome)
-VALUES (sqlc.arg(request_id), sqlc.arg(user_id), sqlc.arg(outcome))
-ON CONFLICT (request_id, user_id) DO UPDATE SET outcome = EXCLUDED.outcome;
+INSERT INTO chat_outcome (request_id, user_id, outcome, archived)
+VALUES (sqlc.arg(request_id), sqlc.arg(user_id), sqlc.arg(outcome), sqlc.arg(archived))
+ON CONFLICT (request_id, user_id) DO UPDATE
+    SET outcome = EXCLUDED.outcome, archived = EXCLUDED.archived;

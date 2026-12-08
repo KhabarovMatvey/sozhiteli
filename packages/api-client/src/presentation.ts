@@ -36,6 +36,8 @@ const problemMessages: Record<string, string> = {
   report_not_found: 'Жалоба не найдена.',
   already_resolved: 'Жалоба уже рассмотрена.',
   not_accepted: 'Сначала нужно принять запрос на знакомство.',
+  agreement_not_confirmed: 'Для закрытия поиска из чата нужно подтверждение обоих.',
+  counterpart_declined: 'Собеседник выбрал «Не подошли друг другу».',
   invalid_message: 'Введите текст сообщения.',
   message_exists: 'Это сообщение уже отправлено. Измените текст перед повторной отправкой.',
   favorite_limit: 'В избранном уже 200 человек. Уберите кого-нибудь.',

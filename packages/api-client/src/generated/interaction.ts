@@ -67,13 +67,15 @@ export interface paths {
       };
       cookie?: never;
     };
-    /** Получить свою отметку об итоге знакомства */
+    /** Получить общий итог знакомства и свой статус архива */
     get: operations['getChatOutcome'];
     /**
-     * Отметить итог знакомства или вернуть чат из архива
-     * @description Отметка принадлежит текущему участнику. ended убирает чат из его
-     *     активного списка и сохраняет переписку. Для agreed можно дополнительно
-     *     закрыть свою анкету и отклонить ожидающие входящие запросы с уведомлением.
+     * Записать своё решение, изменить архив или закрыть свой поиск
+     * @description Статус agreed появляется после подтверждения обоих участников.
+     *     Отказ любого участника даёт общий статус ended. Архив относится только
+     *     к текущему участнику и меняется отдельно.
+     *     close_search доступно после взаимного подтверждения.
+     *     Поле outcome поддерживает прежние версии приложения.
      */
     put: operations['setChatOutcome'];
     post?: never;
@@ -506,8 +508,13 @@ export interface components {
   schemas: {
     /** @enum {string} */
     ChatOutcome: 'open' | 'agreed' | 'ended';
+    /** @enum {string} */
+    ChatOutcomeStatus: 'open' | 'pending' | 'agreed' | 'ended';
     ChatOutcomeResult: {
       outcome: components['schemas']['ChatOutcome'];
+      status: components['schemas']['ChatOutcomeStatus'];
+      my_decision: components['schemas']['ChatOutcome'];
+      archived: boolean;
     };
     PushSubscriptionInput: {
       /** @enum {string} */
@@ -998,9 +1005,12 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': {
-          outcome: components['schemas']['ChatOutcome'];
-          /** @description Только для agreed. Закрыть свою анкету и ответить на ожидающие входящие запросы. */
+          decision?: components['schemas']['ChatOutcome'];
+          /** @description Переместить чат в личный архив или вернуть его в активные. */
+          archived?: boolean;
+          /** @description Закрыть свою анкету и ответить на ожидающие запросы после взаимного подтверждения. */
           close_search?: boolean;
+          outcome?: components['schemas']['ChatOutcome'];
         };
       };
     };

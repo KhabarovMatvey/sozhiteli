@@ -22,7 +22,7 @@ LEFT JOIN LATERAL (
     SELECT id, author_id, body, created_at FROM chat_message WHERE request_id = r.id ORDER BY id DESC LIMIT 1
 ) last_message ON TRUE
 WHERE r.status = 'accepted'
-  AND COALESCE(o.outcome = 'ended', false) = sqlc.arg(archived)::boolean
+  AND COALESCE(o.archived, false) = sqlc.arg(archived)::boolean
   AND (r.sender_id = sqlc.arg(viewer_id) OR r.recipient_id = sqlc.arg(viewer_id))
   AND NOT EXISTS (
       SELECT 1 FROM user_block b

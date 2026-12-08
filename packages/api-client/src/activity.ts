@@ -8,57 +8,92 @@ type Notification = InteractionSchemas['Notification'];
 type Message = InteractionSchemas['ChatMessage'];
 type ChatSummary = InteractionSchemas['ChatSummary'];
 
-export type ChatOutcome = InteractionSchemas['ChatOutcome'];
+type ChatOutcome = InteractionSchemas['ChatOutcome'];
+type ChatOutcomeResult = InteractionSchemas['ChatOutcomeResult'];
 
-export function useChatOutcome(api: Interaction, requestId: string) {
-  const [outcome, setOutcome] = useState<ChatOutcome>();
+export function chatOutcomeLabel(result: ChatOutcomeResult): string | undefined {
+  switch (result.status) {
+    case 'agreed':
+      return 'Договорились';
+    case 'ended':
+      return 'Не договорились';
+    case 'pending':
+      return result.my_decision === 'agreed'
+        ? 'Ждём подтверждения собеседника'
+        : 'Собеседник подтвердил. Подтвердите со своей стороны.';
+  }
+}
+
+export function useChatOutcome(api: Interaction, requestId: string, active: boolean) {
+  const [result, setResult] = useState<ChatOutcomeResult>();
   const [problem, setProblem] = useState<Problem>();
   const [saving, setSaving] = useState(false);
   const [searchClosed, setSearchClosed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const revision = useRef(0);
+  const savingRef = useRef(false);
 
   useEffect(() => {
+    if (!active) return;
     const controller = new AbortController();
-    api
-      .GET('/v1/chats/{request_id}/outcome', {
-        params: { path: { request_id: requestId } },
-        signal: controller.signal,
-      })
-      .then(({ data, error }) => {
-        if (controller.signal.aborted) return;
-        setOutcome(data?.outcome);
-        setProblem(data ? undefined : (error ?? networkProblem));
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setProblem(networkProblem);
-      });
-    return () => controller.abort();
-  }, [api, requestId, attempt]);
+    const params = { path: { request_id: requestId } };
+    let loading = false;
 
-  async function save(next: ChatOutcome, closeSearch = false) {
+    async function load() {
+      if (loading || savingRef.current) return;
+      loading = true;
+      const started = revision.current;
+      try {
+        const { data, error } = await api.GET('/v1/chats/{request_id}/outcome', {
+          params,
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted || started !== revision.current) return;
+        if (data) setResult(data);
+        setProblem(data ? undefined : (error ?? networkProblem));
+      } catch {
+        if (!controller.signal.aborted && started === revision.current) setProblem(networkProblem);
+      } finally {
+        loading = false;
+      }
+    }
+
+    void load();
+    const timer = setInterval(() => void load(), 5_000);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+    };
+  }, [api, requestId, active, attempt]);
+
+  async function save(change: { decision?: ChatOutcome; archived?: boolean; close_search?: boolean }) {
+    if (savingRef.current) return false;
+    savingRef.current = true;
+    revision.current++;
     setSaving(true);
     setProblem(undefined);
     try {
       const { data, error } = await api.PUT('/v1/chats/{request_id}/outcome', {
         params: { path: { request_id: requestId } },
-        body: { outcome: next, close_search: closeSearch },
+        body: change,
       });
       if (!data) {
         setProblem(error ?? networkProblem);
         return false;
       }
-      setOutcome(data.outcome);
-      if (closeSearch) setSearchClosed(true);
+      setResult(data);
+      if (change.close_search) setSearchClosed(true);
       return true;
     } catch {
       setProblem(networkProblem);
       return false;
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }
 
-  return { outcome, problem, saving, searchClosed, save, retry: () => setAttempt((value) => value + 1) };
+  return { result, problem, saving, searchClosed, save, retry: () => setAttempt((value) => value + 1) };
 }
 
 export function useChatInbox(api: Interaction, active: boolean, archived = false) {

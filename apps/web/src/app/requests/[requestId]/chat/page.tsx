@@ -1,6 +1,11 @@
 'use client';
 
-import { presentChatMessages, useActivityNames, useConversation } from '@sozhiteli/api-client/activity';
+import {
+  presentChatMessages,
+  useActivityNames,
+  useChatOutcome,
+  useConversation,
+} from '@sozhiteli/api-client/activity';
 import { useProfilePhotos } from '@sozhiteli/api-client/profile-photo';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -22,6 +27,8 @@ function Chat({ requestId }: { requestId: string }) {
   const visible = usePageVisible();
   const chat = useConversation(api.interaction, requestId, visible, dismissWebChatNotifications);
   const counterpart = chat.unavailable ? undefined : chat.counterpart;
+  const outcome = useChatOutcome(api.interaction, requestId, visible && Boolean(counterpart));
+  const confirmationRequested = outcome.result?.status === 'pending' && outcome.result.my_decision === 'open';
   const photos = useProfilePhotos(api.profile, counterpart && visible ? [counterpart] : []);
   const names = useActivityNames(api.matching, counterpart ? [counterpart] : []);
   const name = (counterpart && names[counterpart]) || 'Собеседник';
@@ -59,7 +66,7 @@ function Chat({ requestId }: { requestId: string }) {
             aria-controls="chat-tools"
             onClick={() => setToolsOpen(!toolsOpen)}
           >
-            {toolsOpen ? 'Свернуть' : 'Действия'}
+            {toolsOpen ? 'Свернуть' : confirmationRequested ? 'Подтвердить итог' : 'Действия'}
           </button>
         )}
       </header>
@@ -92,7 +99,7 @@ function Chat({ requestId }: { requestId: string }) {
                 </button>
               </div>
               {agreementOpen && <AgreementEditor requestId={requestId} />}
-              <ChatOutcomeActions key={requestId} requestId={requestId} />
+              <ChatOutcomeActions key={requestId} outcome={outcome} />
               <SafetyActions
                 userId={counterpart}
                 blocked={false}

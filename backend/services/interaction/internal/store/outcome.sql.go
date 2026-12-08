@@ -51,22 +51,32 @@ func (q *Queries) DeclinePendingIncoming(ctx context.Context, userID uuid.UUID) 
 }
 
 const getChatOutcome = `-- name: GetChatOutcome :one
-SELECT COALESCE((
-    SELECT outcome FROM chat_outcome
-    WHERE request_id = $1 AND user_id = $2
-), 'open')::text AS outcome
+SELECT COALESCE(mine.outcome, 'open')::text AS my_decision,
+       COALESCE(theirs.outcome, 'open')::text AS counterpart_decision,
+       COALESCE(mine.archived, false)::boolean AS archived
+FROM contact_request r
+LEFT JOIN chat_outcome mine ON mine.request_id = r.id AND mine.user_id = $1
+LEFT JOIN chat_outcome theirs ON theirs.request_id = r.id AND theirs.user_id = $2
+WHERE r.id = $3
 `
 
 type GetChatOutcomeParams struct {
-	RequestID uuid.UUID
-	UserID    uuid.UUID
+	UserID        uuid.UUID
+	CounterpartID uuid.UUID
+	RequestID     uuid.UUID
 }
 
-func (q *Queries) GetChatOutcome(ctx context.Context, arg GetChatOutcomeParams) (string, error) {
-	row := q.db.QueryRow(ctx, getChatOutcome, arg.RequestID, arg.UserID)
-	var outcome string
-	err := row.Scan(&outcome)
-	return outcome, err
+type GetChatOutcomeRow struct {
+	MyDecision          string
+	CounterpartDecision string
+	Archived            bool
+}
+
+func (q *Queries) GetChatOutcome(ctx context.Context, arg GetChatOutcomeParams) (GetChatOutcomeRow, error) {
+	row := q.db.QueryRow(ctx, getChatOutcome, arg.UserID, arg.CounterpartID, arg.RequestID)
+	var i GetChatOutcomeRow
+	err := row.Scan(&i.MyDecision, &i.CounterpartDecision, &i.Archived)
+	return i, err
 }
 
 const lockRecipient = `-- name: LockRecipient :exec
@@ -79,18 +89,25 @@ func (q *Queries) LockRecipient(ctx context.Context, userID uuid.UUID) error {
 }
 
 const setChatOutcome = `-- name: SetChatOutcome :exec
-INSERT INTO chat_outcome (request_id, user_id, outcome)
-VALUES ($1, $2, $3)
-ON CONFLICT (request_id, user_id) DO UPDATE SET outcome = EXCLUDED.outcome
+INSERT INTO chat_outcome (request_id, user_id, outcome, archived)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (request_id, user_id) DO UPDATE
+    SET outcome = EXCLUDED.outcome, archived = EXCLUDED.archived
 `
 
 type SetChatOutcomeParams struct {
 	RequestID uuid.UUID
 	UserID    uuid.UUID
 	Outcome   string
+	Archived  bool
 }
 
 func (q *Queries) SetChatOutcome(ctx context.Context, arg SetChatOutcomeParams) error {
-	_, err := q.db.Exec(ctx, setChatOutcome, arg.RequestID, arg.UserID, arg.Outcome)
+	_, err := q.db.Exec(ctx, setChatOutcome,
+		arg.RequestID,
+		arg.UserID,
+		arg.Outcome,
+		arg.Archived,
+	)
 	return err
 }
