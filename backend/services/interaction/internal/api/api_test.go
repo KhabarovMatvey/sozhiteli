@@ -72,7 +72,7 @@ func (f fixture) doAs(token, method, url, body string) (*http.Request, *httptest
 	return req, rec
 }
 
-func TestEveryOperationRequiresAuthentication(t *testing.T) {
+func TestProtectedOperationsRequireAuthentication(t *testing.T) {
 	f := newFixture(t, nil, 20)
 	openapitest.CheckAuthenticationRequired(t, f.spec, f.handler)
 }

@@ -19,6 +19,8 @@ import { useApi } from '@/lib/api';
 import { useBlocks } from '@/lib/blocks';
 import { useFavorites } from '@/lib/favorites';
 import { type City, useCities } from '@/lib/reference';
+import { useWebAnalytics } from '@/lib/use-web-analytics';
+import type { AnalyticsAction } from '@/lib/web-analytics';
 
 type Card = MatchingSchemas['CandidateCard'];
 type Profile = ProfileSchemas['Profile'];
@@ -66,6 +68,7 @@ function MyConditions({ profile, cities }: { profile: Profile | null; cities?: C
 
 function CandidatesScreen() {
   const api = useApi();
+  const record = useWebAnalytics();
   const cities = useCities();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [items, setItems] = useState<Card[]>([]);
@@ -97,6 +100,15 @@ function CandidatesScreen() {
         setItems([]);
         setNext(null);
       }
+      const recordResult = (status: Extract<AnalyticsAction, { name: 'search' }>['search_status']) => {
+        if (cursor) return;
+        record({
+          name: 'search',
+          page: 'search',
+          search_status: status,
+          search_filtered: Boolean(scenarioFilter),
+        });
+      };
       try {
         const { data, error } = await api.matching.GET('/v1/candidates', {
           params: {
@@ -111,17 +123,22 @@ function CandidatesScreen() {
         if (controller.signal.aborted) return;
         if (!data) {
           setProblem(error ?? networkProblem);
+          recordResult(error?.code === 'profile_not_ready' ? 'profile_required' : 'error');
           return;
         }
+        recordResult(data.items.length ? 'results' : 'empty');
         setItems((prev) => (cursor ? [...prev, ...data.items] : data.items));
         setNext(data.next_cursor);
       } catch {
-        if (!controller.signal.aborted) setProblem(networkProblem);
+        if (!controller.signal.aborted) {
+          setProblem(networkProblem);
+          recordResult('error');
+        }
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
     },
-    [api, scenarioFilter, sort],
+    [api, record, scenarioFilter, sort],
   );
 
   useEffect(() => {

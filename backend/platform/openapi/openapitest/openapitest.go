@@ -109,12 +109,16 @@ func AssertResponse(t testing.TB, spec *openapi3.T, req *http.Request, rec *http
 	}
 }
 
-// CheckAuthenticationRequired verifies, for every operation of spec, that the
-// handler routes it and rejects an anonymous caller with a contract-conformant
-// 401.
+// CheckAuthenticationRequired verifies that operations requiring authentication
+// reject an anonymous caller with a contract-conformant 401. Explicitly public
+// operations are exercised separately with a valid request.
 func CheckAuthenticationRequired(t *testing.T, spec *openapi3.T, handler http.Handler) {
 	t.Helper()
 	for _, op := range Operations(t, spec) {
+		security := spec.Paths.Value(op.Path).GetOperation(op.Method).Security
+		if security != nil && len(*security) == 0 {
+			continue
+		}
 		t.Run(op.ID, func(t *testing.T) {
 			req := httptest.NewRequestWithContext(t.Context(), op.Method, op.URL, nil)
 			rec := httptest.NewRecorder()

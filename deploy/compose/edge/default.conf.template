@@ -10,6 +10,7 @@
 # Файл - шаблон nginx: ${WEB_ORIGIN} подставляется при старте контейнера.
 
 limit_req_zone $binary_remote_addr zone=api_per_ip:10m rate=20r/s;
+limit_req_zone $binary_remote_addr zone=web_analytics_per_ip:10m rate=4r/s;
 
 map $http_origin $cors_origin {
     default                "";
@@ -76,6 +77,15 @@ server {
         set $upstream http://matching:8080;
         rewrite ^/api/matching/(.*)$ /$1 break;
         proxy_pass $upstream;
+    }
+
+    location = /api/interaction/v1/web-analytics/events {
+        if ($request_method = OPTIONS) { return 204; }
+        if ($http_origin != $cors_origin) { return 403; }
+        limit_req zone=web_analytics_per_ip burst=24 nodelay;
+        client_max_body_size 2k;
+        set $upstream http://interaction:8080;
+        proxy_pass $upstream/v1/web-analytics/events;
     }
 
     location /api/interaction/ {

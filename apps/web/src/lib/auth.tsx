@@ -18,6 +18,7 @@ import { ADMIN_ROLE, hasRealmRole } from '@sozhiteli/api-client';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { config } from './config';
+import { analyticsPage, recordWebAnalytics } from './web-analytics';
 
 export const CALLBACK_PATH = '/auth/callback';
 export const VERIFY_EMAIL_ACTION = 'VERIFY_EMAIL';
@@ -171,7 +172,11 @@ export function AuthProvider({
     };
   }, []);
 
-  const signIn = useCallback(() => getUserManager().signinRedirect(), []);
+  const signIn = useCallback(() => {
+    const page = analyticsPage(location.pathname);
+    if (page) recordWebAnalytics({ name: 'sign_in_start', page });
+    return getUserManager().signinRedirect();
+  }, []);
   const verifyEmail = useCallback(
     () =>
       getUserManager().signinRedirect({

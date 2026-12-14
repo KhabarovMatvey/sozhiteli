@@ -28,6 +28,7 @@ import { useApi } from '@/lib/api';
 import { useBlocks } from '@/lib/blocks';
 import { useFavorites } from '@/lib/favorites';
 import { useCities, useQuestionnaire } from '@/lib/reference';
+import { useWebAnalytics } from '@/lib/use-web-analytics';
 
 type Detail = MatchingSchemas['CandidateDetail'];
 type Habit = MatchingSchemas['HabitComparison'];
@@ -119,6 +120,8 @@ function ContactPanel({
     };
   }, [api, userId, blocked]);
 
+  const record = useWebAnalytics();
+
   async function send(event: FormEvent) {
     event.preventDefault();
     setSending(true);
@@ -128,6 +131,7 @@ function ContactPanel({
         body: { recipient_id: userId, introduction: introduction.trim() || undefined },
       });
       if (data) {
+        record({ name: 'request_sent', page: 'candidate' });
         setRequest(data);
         setComposing(false);
       } else setProblem(error ?? networkProblem);
@@ -229,6 +233,7 @@ function ContactPanel({
 
 function CandidateScreen({ userId }: { userId: string }) {
   const api = useApi();
+  const record = useWebAnalytics();
   const questionnaire = useQuestionnaire();
   const cities = useCities();
   const [detail, setDetail] = useState<Detail | null>(null);
@@ -247,13 +252,15 @@ function CandidateScreen({ userId }: { userId: string }) {
       .GET('/v1/candidates/{user_id}', { params: { path: { user_id: userId } } })
       .then(({ data, error }) => {
         if (cancelled) return;
-        if (data) setDetail(data);
-        else setProblem(error ?? null);
+        if (data) {
+          record({ name: 'candidate_view', page: 'candidate' });
+          setDetail(data);
+        } else setProblem(error ?? null);
       });
     return () => {
       cancelled = true;
     };
-  }, [api, userId]);
+  }, [api, record, userId]);
 
   if (problem) return <ErrorMessage problem={problem} />;
   if (!detail) return <Loading />;

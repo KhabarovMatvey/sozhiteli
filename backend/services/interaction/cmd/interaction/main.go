@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 
+	"sozhiteli.internal/interaction/internal/analytics"
 	"sozhiteli.internal/interaction/internal/api"
 	"sozhiteli.internal/interaction/internal/config"
 	"sozhiteli.internal/interaction/internal/internalapi"
@@ -56,6 +57,7 @@ func serve(ctx context.Context) error {
 		return err
 	}
 	go worker.Run(ctx)
+	go analytics.Retain(ctx, queries, logger)
 	publicAPI, err := api.NewHandler(logger, verifier, api.NewServer(pool, cfg.ContactRequestDailyLimit).WithPushKey(worker.PublicKey()).WithProfileAPI(cfg.ProfileAPIURL))
 	if err != nil {
 		return err

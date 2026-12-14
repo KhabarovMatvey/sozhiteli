@@ -37,7 +37,60 @@ tags:
     description: Внутренние уведомления текущего пользователя
   - name: chat
     description: Переписка после взаимного согласия
+  - name: analytics
+    description: События веб-аналитики
 paths:
+  /v1/web-analytics/events:
+    post:
+      tags: [analytics]
+      security: []
+      operationId: recordWebAnalyticsEvent
+      summary: Записать событие веб-аналитики
+      x-implementation-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebAnalyticsEvent'
+      responses:
+        '204':
+          description: Событие принято
+        '400':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/admin/analytics:
+    get:
+      tags: [admin]
+      operationId: getAdminAnalytics
+      summary: Сводка посещений, поиска и знакомств
+      description: Доступно только пользователю с ролью sozhiteli-admin. Даты включительные, в UTC.
+      x-implementation-status: implemented
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          required: true
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: Сводка за период до 90 дней
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAnalytics'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/push/settings:
     get:
       tags: [notifications]
@@ -1027,6 +1080,115 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
   schemas:
+    AnalyticsPage:
+      type: string
+      enum: [home, search, candidate, profile, requests, chats, chat, notifications, settings]
+    AnalyticsSource:
+      type: string
+      enum: [direct, search, telegram, vk, avito, email, qr, referral, other_source]
+    AnalyticsEventName:
+      type: string
+      enum: [page_view, sign_in_start, sign_in_success, profile_created, search, candidate_view, request_sent]
+    AnalyticsSearchStatus:
+      type: string
+      enum: [results, empty, profile_required, error]
+    WebAnalyticsEvent:
+      type: object
+      additionalProperties: false
+      required: [event_id, browser_id, session_id, name, page, source]
+      properties:
+        event_id: { type: string, format: uuid }
+        browser_id: { type: string, format: uuid }
+        session_id: { type: string, format: uuid }
+        name:
+          $ref: '#/components/schemas/AnalyticsEventName'
+        page:
+          $ref: '#/components/schemas/AnalyticsPage'
+        source:
+          $ref: '#/components/schemas/AnalyticsSource'
+        campaign:
+          type: string
+          maxLength: 40
+          pattern: '^[a-z][a-z0-9_-]*$'
+        search_status:
+          $ref: '#/components/schemas/AnalyticsSearchStatus'
+        search_filtered: { type: boolean }
+    WebAnalyticsCounts:
+      type: object
+      required: [browsers, sessions, page_views, sign_in_starts, sign_ins, profiles_created, searches, search_sessions, search_results, search_empty, search_profile_required, search_errors, filtered_searches, candidate_views, candidate_sessions, request_sessions]
+      properties:
+        browsers: { type: integer, format: int64, minimum: 0 }
+        sessions: { type: integer, format: int64, minimum: 0 }
+        page_views: { type: integer, format: int64, minimum: 0 }
+        sign_in_starts: { type: integer, format: int64, minimum: 0 }
+        sign_ins: { type: integer, format: int64, minimum: 0 }
+        profiles_created: { type: integer, format: int64, minimum: 0 }
+        searches: { type: integer, format: int64, minimum: 0 }
+        search_sessions: { type: integer, format: int64, minimum: 0 }
+        search_results: { type: integer, format: int64, minimum: 0 }
+        search_empty: { type: integer, format: int64, minimum: 0 }
+        search_profile_required: { type: integer, format: int64, minimum: 0 }
+        search_errors: { type: integer, format: int64, minimum: 0 }
+        filtered_searches: { type: integer, format: int64, minimum: 0 }
+        candidate_views: { type: integer, format: int64, minimum: 0 }
+        candidate_sessions: { type: integer, format: int64, minimum: 0 }
+        request_sessions: { type: integer, format: int64, minimum: 0 }
+    AnalyticsProductCounts:
+      type: object
+      required: [requests_sent, requests_accepted, messages_sent, two_way_chats]
+      properties:
+        requests_sent: { type: integer, format: int64, minimum: 0 }
+        requests_accepted: { type: integer, format: int64, minimum: 0 }
+        messages_sent: { type: integer, format: int64, minimum: 0 }
+        two_way_chats: { type: integer, format: int64, minimum: 0 }
+    AnalyticsDaily:
+      type: object
+      required: [date, web, product]
+      properties:
+        date: { type: string, format: date }
+        web:
+          $ref: '#/components/schemas/WebAnalyticsCounts'
+        product:
+          $ref: '#/components/schemas/AnalyticsProductCounts'
+    AnalyticsAcquisition:
+      type: object
+      required: [source, campaign, web]
+      properties:
+        source:
+          $ref: '#/components/schemas/AnalyticsSource'
+        campaign: { type: string }
+        web:
+          $ref: '#/components/schemas/WebAnalyticsCounts'
+    AnalyticsPageCounts:
+      type: object
+      required: [page, page_views, browsers]
+      properties:
+        page:
+          $ref: '#/components/schemas/AnalyticsPage'
+        page_views: { type: integer, format: int64, minimum: 0 }
+        browsers: { type: integer, format: int64, minimum: 0 }
+    AdminAnalytics:
+      type: object
+      required: [from, to, web, product, daily, sources, pages]
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        web:
+          $ref: '#/components/schemas/WebAnalyticsCounts'
+        product:
+          $ref: '#/components/schemas/AnalyticsProductCounts'
+        daily:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnalyticsDaily'
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnalyticsAcquisition'
+        pages:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnalyticsPageCounts'
     ChatOutcome:
       type: string
       enum: [open, agreed, ended]

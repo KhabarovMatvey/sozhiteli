@@ -12,6 +12,7 @@ import {
 } from '@sozhiteli/api-client';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 
+import { AnalyticsReport } from '@/components/admin-analytics';
 import { ProfileForm } from '@/components/profile-form';
 import { RequireAuth } from '@/components/require-auth';
 import { EmptyState, ErrorMessage, Loading } from '@/components/states';
@@ -27,7 +28,7 @@ type EmailVerificationPolicy = ProfileSchemas['EmailVerificationPolicy'];
 type Profile = ProfileSchemas['Profile'];
 type Profiles = ProfileSchemas['AdminProfileList'];
 type Service = 'profile' | 'matching' | 'interaction';
-type Tab = 'overview' | 'reports' | 'users' | 'profiles' | 'databases';
+type Tab = 'overview' | 'analytics' | 'reports' | 'users' | 'profiles' | 'databases';
 type Reports = InteractionSchemas['AdminReportPage'];
 type ReportStatus = InteractionSchemas['ReportStatus'];
 type QueryResult<T> = { data?: T; error?: Problem };
@@ -91,6 +92,94 @@ function date(value: string | null): string {
 
 function QueryError({ state }: { state: { error: Problem | null } }) {
   return <ErrorMessage problem={state.error} />;
+}
+
+function analyticsRange(days: number) {
+  const today = new Date();
+  const to = today.toISOString().slice(0, 10);
+  today.setUTCDate(today.getUTCDate() - days + 1);
+  return { from: today.toISOString().slice(0, 10), to };
+}
+
+function AnalyticsPanel({ revision }: { revision: number }) {
+  const api = useApi();
+  const [draft, setDraft] = useState(() => analyticsRange(30));
+  const [query, setQuery] = useState(draft);
+  const [rangeError, setRangeError] = useState(false);
+  const today = analyticsRange(1).to;
+  const load = useCallback(
+    () => api.interaction.GET('/v1/admin/analytics', { params: { query } }),
+    [api, query],
+  );
+  const state = useAdminQuery(JSON.stringify([query.from, query.to, revision]), load);
+
+  function chooseDays(days: number) {
+    const range = analyticsRange(days);
+    setDraft(range);
+    setQuery(range);
+    setRangeError(false);
+  }
+
+  function apply(event: FormEvent) {
+    event.preventDefault();
+    const days = (Date.parse(draft.to) - Date.parse(draft.from)) / 86_400_000;
+    const invalid = !Number.isFinite(days) || days < 0 || days >= 90 || draft.to > today;
+    setRangeError(invalid);
+    if (!invalid) setQuery(draft);
+  }
+
+  return (
+    <div className="stack">
+      <section className="panel stack">
+        <div>
+          <h2>Метрики</h2>
+          <p className="muted">Посещения сайта, результаты поиска и знакомства. Даты в UTC.</p>
+        </div>
+        <div className="row">
+          {[7, 30, 90].map((days) => (
+            <button key={days} type="button" className="btn" onClick={() => chooseDays(days)}>
+              {days} дней
+            </button>
+          ))}
+        </div>
+        <form className="admin-analytics-range" onSubmit={apply}>
+          <label className="admin-analytics-field">
+            <span className="small muted">С даты</span>
+            <input
+              type="date"
+              className="input"
+              required
+              max={today}
+              value={draft.from}
+              onChange={(event) => setDraft({ ...draft, from: event.target.value })}
+            />
+          </label>
+          <label className="admin-analytics-field">
+            <span className="small muted">По дату включительно</span>
+            <input
+              type="date"
+              className="input"
+              required
+              max={today}
+              value={draft.to}
+              onChange={(event) => setDraft({ ...draft, to: event.target.value })}
+            />
+          </label>
+          <button type="submit" className="btn btn-primary">
+            Показать
+          </button>
+        </form>
+        {rangeError && (
+          <p className="alert" role="alert">
+            Выберите период до 90 дней, по сегодняшнюю дату включительно.
+          </p>
+        )}
+      </section>
+      {state.loading && <Loading text="Загружаем метрики…" />}
+      {state.failed && <QueryError state={state} />}
+      {state.data && <AnalyticsReport report={state.data} />}
+    </div>
+  );
 }
 
 function Overview({ revision }: { revision: number }) {
@@ -1240,6 +1329,7 @@ function Dashboard() {
             {(
               [
                 { key: 'overview', title: 'Обзор' },
+                { key: 'analytics', title: 'Метрики' },
                 { key: 'reports', title: 'Жалобы' },
                 { key: 'users', title: 'Пользователи' },
                 { key: 'profiles', title: 'Анкеты' },
@@ -1259,6 +1349,8 @@ function Dashboard() {
           </nav>
           {tab === 'overview' ? (
             <Overview revision={revision} />
+          ) : tab === 'analytics' ? (
+            <AnalyticsPanel revision={revision} />
           ) : tab === 'reports' ? (
             <>
               <RoomPhotoModeration />

@@ -4,6 +4,7 @@ import { connection } from 'next/server';
 import type { ReactNode } from 'react';
 
 import { Header } from '@/components/header';
+import { WebAnalyticsPage } from '@/components/web-analytics-page';
 import { AuthProvider } from '@/lib/auth';
 
 import './globals.css';
@@ -26,6 +27,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     <html lang="ru" className={manrope.variable}>
       <body>
         <AuthProvider emailVerificationAvailable={process.env.EMAIL_VERIFICATION_AVAILABLE !== 'false'}>
+          <WebAnalyticsPage />
           <Header />
           {children}
         </AuthProvider>

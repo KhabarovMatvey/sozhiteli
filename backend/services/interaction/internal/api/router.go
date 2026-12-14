@@ -31,7 +31,19 @@ func NewHandler(logger *slog.Logger, verifier *auth.Verifier, server StrictServe
 	router := chi.NewRouter()
 	router.NotFound(httpserver.NotFound)
 	router.MethodNotAllowed(httpserver.MethodNotAllowed)
-	router.Use(privateNoStore, verifier.Middleware(), forwardProfileAuthorization, openapi.RequestValidator(spec))
+	verify := verifier.Middleware()
+	router.Use(privateNoStore, func(next http.Handler) http.Handler {
+		authenticated := verify(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodPost && r.URL.Path == "/v1/web-analytics/events" {
+				w.Header().Set("Cache-Control", "no-store")
+				r.Body = http.MaxBytesReader(w, r.Body, 2048)
+				next.ServeHTTP(w, r)
+				return
+			}
+			authenticated.ServeHTTP(w, r)
+		})
+	}, forwardProfileAuthorization, openapi.RequestValidator(spec))
 
 	strict := NewStrictHandlerWithOptions(server, nil, StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, _ error) {

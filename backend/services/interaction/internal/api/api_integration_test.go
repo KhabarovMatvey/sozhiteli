@@ -148,7 +148,7 @@ func TestOwnContactLifecycle(t *testing.T) {
 	req, rec = f.doAs(me.token, http.MethodGet, "/v1/me/contact", "")
 	expect(t, rec, http.StatusOK, "")
 	openapitest.AssertResponse(t, f.spec, req, rec)
-	if got := decode[api.Contact](t, rec); got.Kind != api.Vk || got.Value != "id12345" {
+	if got := decode[api.Contact](t, rec); got.Kind != api.ContactKindVk || got.Value != "id12345" {
 		t.Errorf("contact = %+v, want the replacement", got)
 	}
 

@@ -11,11 +11,13 @@ import { RequireAuth } from '@/components/require-auth';
 import { ErrorMessage, Loading } from '@/components/states';
 import { useApi } from '@/lib/api';
 import { useCities, useQuestionnaire } from '@/lib/reference';
+import { useWebAnalytics } from '@/lib/use-web-analytics';
 
 type Profile = ProfileSchemas['Profile'];
 
 function ProfileScreen() {
   const api = useApi();
+  const record = useWebAnalytics();
   const questionnaire = useQuestionnaire();
   const cities = useCities();
   const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
@@ -58,7 +60,10 @@ function ProfileScreen() {
         questionnaire={questionnaire.data}
         cities={cities.data}
         save={(body) => api.profile.PUT('/v1/me/profile', { body })}
-        onSaved={setProfile}
+        onSaved={(saved) => {
+          if (profile === null) record({ name: 'profile_created', page: 'profile' });
+          setProfile(saved);
+        }}
         successMessage={
           <>
             Анкета сохранена. Через несколько секунд она появится у других.{' '}

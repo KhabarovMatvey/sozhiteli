@@ -4,6 +4,43 @@
  */
 
 export interface paths {
+  '/v1/web-analytics/events': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Записать событие веб-аналитики */
+    post: operations['recordWebAnalyticsEvent'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/analytics': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Сводка посещений, поиска и знакомств
+     * @description Доступно только пользователю с ролью sozhiteli-admin. Даты включительные, в UTC.
+     */
+    get: operations['getAdminAnalytics'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/push/settings': {
     parameters: {
       query?: never;
@@ -507,6 +544,118 @@ export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
     /** @enum {string} */
+    AnalyticsPage:
+      | 'home'
+      | 'search'
+      | 'candidate'
+      | 'profile'
+      | 'requests'
+      | 'chats'
+      | 'chat'
+      | 'notifications'
+      | 'settings';
+    /** @enum {string} */
+    AnalyticsSource:
+      'direct' | 'search' | 'telegram' | 'vk' | 'avito' | 'email' | 'qr' | 'referral' | 'other_source';
+    /** @enum {string} */
+    AnalyticsEventName:
+      | 'page_view'
+      | 'sign_in_start'
+      | 'sign_in_success'
+      | 'profile_created'
+      | 'search'
+      | 'candidate_view'
+      | 'request_sent';
+    /** @enum {string} */
+    AnalyticsSearchStatus: 'results' | 'empty' | 'profile_required' | 'error';
+    WebAnalyticsEvent: {
+      /** Format: uuid */
+      event_id: string;
+      /** Format: uuid */
+      browser_id: string;
+      /** Format: uuid */
+      session_id: string;
+      name: components['schemas']['AnalyticsEventName'];
+      page: components['schemas']['AnalyticsPage'];
+      source: components['schemas']['AnalyticsSource'];
+      campaign?: string;
+      search_status?: components['schemas']['AnalyticsSearchStatus'];
+      search_filtered?: boolean;
+    };
+    WebAnalyticsCounts: {
+      /** Format: int64 */
+      browsers: number;
+      /** Format: int64 */
+      sessions: number;
+      /** Format: int64 */
+      page_views: number;
+      /** Format: int64 */
+      sign_in_starts: number;
+      /** Format: int64 */
+      sign_ins: number;
+      /** Format: int64 */
+      profiles_created: number;
+      /** Format: int64 */
+      searches: number;
+      /** Format: int64 */
+      search_sessions: number;
+      /** Format: int64 */
+      search_results: number;
+      /** Format: int64 */
+      search_empty: number;
+      /** Format: int64 */
+      search_profile_required: number;
+      /** Format: int64 */
+      search_errors: number;
+      /** Format: int64 */
+      filtered_searches: number;
+      /** Format: int64 */
+      candidate_views: number;
+      /** Format: int64 */
+      candidate_sessions: number;
+      /** Format: int64 */
+      request_sessions: number;
+    };
+    AnalyticsProductCounts: {
+      /** Format: int64 */
+      requests_sent: number;
+      /** Format: int64 */
+      requests_accepted: number;
+      /** Format: int64 */
+      messages_sent: number;
+      /** Format: int64 */
+      two_way_chats: number;
+    };
+    AnalyticsDaily: {
+      /** Format: date */
+      date: string;
+      web: components['schemas']['WebAnalyticsCounts'];
+      product: components['schemas']['AnalyticsProductCounts'];
+    };
+    AnalyticsAcquisition: {
+      source: components['schemas']['AnalyticsSource'];
+      campaign: string;
+      web: components['schemas']['WebAnalyticsCounts'];
+    };
+    AnalyticsPageCounts: {
+      page: components['schemas']['AnalyticsPage'];
+      /** Format: int64 */
+      page_views: number;
+      /** Format: int64 */
+      browsers: number;
+    };
+    AdminAnalytics: {
+      /** Format: date */
+      from: string;
+      /** Format: date */
+      to: string;
+      web: components['schemas']['WebAnalyticsCounts'];
+      product: components['schemas']['AnalyticsProductCounts'];
+      daily: components['schemas']['AnalyticsDaily'][];
+      sources: components['schemas']['AnalyticsAcquisition'][];
+      pages: components['schemas']['AnalyticsPageCounts'][];
+    };
+    /** @enum {string} */
     ChatOutcome: 'open' | 'agreed' | 'ended';
     /** @enum {string} */
     ChatOutcomeStatus: 'open' | 'pending' | 'agreed' | 'ended';
@@ -871,6 +1020,57 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+  recordWebAnalyticsEvent: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['WebAnalyticsEvent'];
+      };
+    };
+    responses: {
+      /** @description Событие принято */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      400: components['responses']['Error'];
+      default: components['responses']['Error'];
+    };
+  };
+  getAdminAnalytics: {
+    parameters: {
+      query: {
+        from: string;
+        to: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Сводка за период до 90 дней */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AdminAnalytics'];
+        };
+      };
+      400: components['responses']['Error'];
+      401: components['responses']['Unauthorized'];
+      403: components['responses']['AdminForbidden'];
+      default: components['responses']['Error'];
+    };
+  };
   getPushSettings: {
     parameters: {
       query?: never;

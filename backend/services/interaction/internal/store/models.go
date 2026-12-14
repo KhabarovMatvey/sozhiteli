@@ -118,3 +118,16 @@ type VisibleNotification struct {
 	SenderID    uuid.UUID
 	RecipientID uuid.UUID
 }
+
+type WebAnalyticsEvent struct {
+	ID             uuid.UUID
+	BrowserID      uuid.UUID
+	SessionID      uuid.UUID
+	Name           string
+	Page           string
+	Source         string
+	Campaign       string
+	SearchStatus   string
+	SearchFiltered bool
+	RecordedAt     time.Time
+}
